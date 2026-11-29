@@ -22,7 +22,8 @@ for (const f of jsFiles) {
 const html = read('index.html');
 const local = [...html.matchAll(/(?:src|href)="([^"#:]+?)(?:\?[^"]*)?"/g)].map(m => m[1]);
 for (const f of local) if (!fs.existsSync(path.join(PUB, f))) fail(`index.html links to ${f}, which doesn't exist`);
-for (const f of jsFiles) if (!local.includes(f)) fail(`${f} exists but index.html doesn't load it`);
+const NOT_PAGE_SCRIPTS = ['sw.js']; // the offline service worker is registered by app.js, not loaded as a page script
+for (const f of jsFiles) if (!local.includes(f) && !NOT_PAGE_SCRIPTS.includes(f)) fail(`${f} exists but index.html doesn't load it`);
 if (!html.includes('?v=dev')) fail('index.html lost its ?v=dev version tags (needed so browsers load fresh files after a deploy)');
 
 // 3. Every interface text exists in both English and Arabic.

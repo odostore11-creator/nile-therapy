@@ -393,7 +393,7 @@ async function assignModal(r, doctors, areas, onDone) {
     return { d, n: load(d.id), km };
   }).sort((x, y) => (x.d.role === 'admin') - (y.d.role === 'admin') || (x.km ?? 1e9) - (y.km ?? 1e9));
   const now = moving ? doctors.find(d => d.id === r.assigned_doctor_id)?.full_name || '?' : '';
-  modal(`<h2>${t(moving ? 'cov.reassignTitle' : 'cov.assignTitle', { name: r.patient_name })}</h2>
+  modal(`<h2>${t(moving ? 'cov.reassignTitle' : 'cov.assignTitle', { name: esc(r.patient_name) })}</h2>
     ${moving ? `<p class="small" dir="auto">${t('cov.reassignNow', { name: `<bdi>${esc(now)}</bdi>` })}</p>` : ''}
     <p class="muted small">${t('cov.assignHelp', { date: fmtDay(r.preferred_date, { weekday: 'long', day: 'numeric', month: 'long' }), limit: DAILY_LIMIT })}</p>
     <div class="assign-list">${rows.map(({ d, n, km }) => `<button type="button" class="assign-row ${n >= DAILY_LIMIT ? 'full' : ''}" data-doc="${d.id}">
@@ -448,10 +448,10 @@ async function myBookedPins() {
 
 async function openPatientsPage(main) {
   main.innerHTML = `<div class="head"><div><h1>${t('open.title')}</h1><p class="muted">${t('open.sub', { limit: DAILY_LIMIT })}</p></div></div>
-    <div class="card map-card"><div id="map" class="map small-map"></div>
-      <div class="map-legend"><span><i class="check">✓</i>${t('open.legendMine')}</span><span><i class="dot"></i>${t('map.legendLogged', { n: LOGGED_DAYS })}</span><span><i style="background:${REQ_COLORS.waiting}"></i>${t('open.legendOpen')}</span></div></div>
     <h2 class="section-title">${t('open.listTitle')}</h2>
-    <div id="list" class="open-list">${skeleton('cards', 2)}</div>`;
+    <div id="list" class="open-list">${skeleton('cards', 2)}</div>
+    <div class="card map-card"><div id="map" class="map small-map"></div>
+      <div class="map-legend"><span><i class="check">✓</i>${t('open.legendMine')}</span><span><i class="dot"></i>${t('map.legendLogged', { n: LOGGED_DAYS })}</span><span><i style="background:${REQ_COLORS.waiting}"></i>${t('open.legendOpen')}</span></div></div>`;
   let list = [], myAreas = [], mine = [], logged = [];
   try {
     [list, myAreas, mine, logged] = await Promise.all([callRpc('open_requests_for_me', {}),
@@ -464,15 +464,14 @@ async function openPatientsPage(main) {
       <div>${fmtDay(r.preferred_date, { weekday: 'long', day: 'numeric', month: 'long' })}${r.preferred_time ? ' · ' + esc(r.preferred_time.slice(0, 5)) : ''}</div>
       ${r.address ? `<div class="muted small" dir="auto">${esc(r.address)}</div>` : ''}
       <div class="small">${mapLinkHtml(`https://www.google.com/maps?q=${(+r.lat).toFixed(6)},${(+r.lng).toFixed(6)}`)}</div>
-      <div class="small">${r.km == null ? t('open.noArea') : Number(r.km) === 0 ? `${icon('pin')} ${t('open.inside')}` : `${icon('pin')} ${t('open.km', { km: r.km })}`}
-        · <span class="muted">⏳ ${t('open.left', { n: minutesLeft(r) })}</span></div>
+      <div class="small">${r.km == null ? t('open.noArea') : Number(r.km) === 0 ? `${icon('pin')} ${t('open.inside')}` : `${icon('pin')} ${t('open.km', { km: r.km })}`}</div>
       <button type="button" class="btn block" data-take="${r.id}">${t('open.take')}</button>
     </div>`).join('') : `<div class="card empty friendly"><span class="big" aria-hidden="true">🙌</span><p>${t('open.none')}</p></div>`;
   main.querySelectorAll('[data-take]').forEach(b => b.onclick = async () => {
     const r = list.find(x => x.id == b.dataset.take);
     if (!await confirmAction({ title: t('open.takeQ', { name: r.patient_name }), message: t('open.takeMsg'), confirm: t('open.take'), danger: false })) return;
     b.disabled = true;
-    try { await callRpc('claim_patient_request', { req_id: r.id }); toast(t('open.taken')); location.hash = '#/schedule'; }
+    try { await callRpc('claim_patient_request', { req_id: r.id }); toast(t('open.taken')); state.schedWeek = weekStart(r.preferred_date); location.hash = '#/schedule'; }
     catch (err) { toast(err.message); openPatientsPage(main); }
   });
   try { await loadLeaflet(); } catch { main.querySelector('.map-card').hidden = true; return; }

@@ -146,8 +146,8 @@ async function doctorProfile(main, id) {
 // After a doctor is turned off: move their upcoming visits to other doctors (all at once or one by one).
 async function reassignVisitsModal(d, visits, onDone) {
   let doctors;
-  try { doctors = (await listDoctors()).filter(x => x.active && x.id !== d.id); } catch (err) { toast(err.message); return; }
-  const opts = doctors.map(x => `<option value="${x.id}">${esc(x.full_name)}</option>`).join('');
+  try { doctors = (await listTreaters()).filter(x => x.active && x.id !== d.id); } catch (err) { toast(err.message); return; }
+  const opts = doctors.map(x => `<option value="${x.id}">${esc(whoLabel(x))}</option>`).join('');
   modal(`<h2 dir="auto">${esc(t('reassign.title', { n: visits.length, name: d.full_name }))}</h2><p class="muted">${t('reassign.help')}</p>
     <form>
       <div class="field"><label>${t('reassign.all')}</label><select data-all><option value="">${t('form.choose')}</option>${opts}</select></div>

@@ -465,6 +465,8 @@ html[lang="ar"] h1 { letter-spacing: 0; }
 .appt.logged { border-color: var(--line); background: #f8fbfd; }
 .appt.logged .appt-time { color: var(--muted); }
 .status.logged { background: var(--water-soft); color: var(--brand-ink); }
+.status.waiting { background: var(--surface-2); color: var(--brand-ink); display: inline-flex; align-items: center; gap: 4px; }
+.saved-copy { background: var(--coral-soft); color: var(--coral-ink); border-radius: var(--radius-sm); padding: 8px 12px; margin: 0 0 10px; }
 
 /* ---------- brand surfaces: gradients and the lotus watermark (one place; was two stacked passes) ----------
    White text was checked on every gradient color: at least 4.8:1 (WCAG AA needs 4.5). */

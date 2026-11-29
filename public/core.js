@@ -7,8 +7,17 @@
 
 const $app = document.getElementById('app');
 const CFG = window.NILE_CONFIG;
+// Database reads and saves give up after 15 s. On a weak signal a request can hang without ever failing; this turns
+// it into a normal "no connection" error, so a session goes to the outbox instead of the button spinning forever.
+// File uploads, the AI assistant and sign-in are left alone (they can rightly take longer).
+const DB_TIMEOUT_MS = 15000;
+const timedFetch = (url, opts = {}) => {
+  if (!String(url).includes('/rest/v1/') || opts.signal) return fetch(url, opts);
+  return fetch(url, { ...opts, signal: AbortSignal.timeout(DB_TIMEOUT_MS) });
+};
 const sb = supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+  global: { fetch: timedFetch },
 });
 const MODELS = ['claude-sonnet-5-5', 'claude-opus-5-5'];
 const SESSION_TYPES = ['Home visit', 'Clinic', 'Online']; // stored in English, shown translated
@@ -32,7 +41,7 @@ function friendly(e) {
   if (/JWT expired|not authenticated|invalid claim|session.*missing/i.test(m)) return t('err.login');
   if (/row-level security|permission denied/i.test(m)) return t('err.notAllowed');
   if (/violates check constraint/i.test(m)) return t('err.invalid');
-  if (/Failed to fetch|NetworkError/i.test(m)) return t('err.network');
+  if (/Failed to fetch|NetworkError|Load failed|AbortError|TimeoutError|timed out|aborted/i.test(m)) return t('err.network');
   return trServer(m);
 }
 function check({ data, error }) { if (error) throw new Error(friendly(error)); return data; }
@@ -60,14 +69,22 @@ async function sessionEnded() {
   if (state.user) { state.user = null; location.hash = ''; render(); setTimeout(() => toast(t('err.login')), 50); }
 }
 
+// The signed-in person's profile is also kept on this phone, so the portal still opens with no signal
+// (a doctor between visits). It is only used when the server can't be reached at all, never instead of a real check.
+const meKey = id => `nt_me_${id}`;
 async function loadMe() {
   const { data: { session } } = await sb.auth.getSession();
   if (!session) return null;
+  const offlineMe = () => { try { const me = JSON.parse(localStorage.getItem(meKey(session.user.id)) || 'null'); return me?.active ? me : null; } catch { return null; } };
   // Ask the server whether this login is still valid (it may have been ended on another device).
   const { data: { user }, error } = await sb.auth.getUser();
+  if (error && isNetworkError(error)) return offlineMe(); // no signal: open with the saved profile
   if (error || !user) { await sb.auth.signOut({ scope: 'local' }).catch(() => {}); return null; }
-  const me = check(await sb.from('profiles').select('*').eq('id', user.id).maybeSingle());
-  if (!me || !me.active) { await sb.auth.signOut(); return null; }
+  let me;
+  try { me = check(await sb.from('profiles').select('*').eq('id', user.id).maybeSingle()); }
+  catch (e) { if (isNetworkError(e)) return offlineMe(); throw e; }
+  if (!me || !me.active) { try { localStorage.removeItem(meKey(user.id)); } catch { /* fine */ } await sb.auth.signOut(); return null; }
+  try { localStorage.setItem(meKey(me.id), JSON.stringify(me)); } catch { /* full/blocked */ }
   return me;
 }
 
@@ -217,7 +234,7 @@ async function ensurePatient(b) {
 
 // ---------- safety nets: double taps, drafts, offline outbox ----------
 const newRef = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => (Math.random() * 16 | 0).toString(16)));
-const isNetworkError = e => !navigator.onLine || e?.message === t('err.network') || /Failed to fetch|NetworkError|Load failed|fetch failed|network/i.test(e?.message || String(e));
+const isNetworkError = e => !navigator.onLine || e?.message === t('err.network') || /Failed to fetch|NetworkError|Load failed|fetch failed|network|abort|timeout|timed out/i.test(e?.message || String(e));
 
 /** form.onsubmit that can't run twice at once: the submit button is locked until it finishes. */
 function onSubmit(form, handler) {
@@ -443,7 +460,8 @@ function linkLabels(root) {
   if (!root?.querySelectorAll) return;
   root.querySelectorAll('label:not([for])').forEach(l => {
     if (l.querySelector(LABEL_CTL)) return;
-    for (let el = l.nextElementSibling; el && el.tagName !== 'LABEL'; el = el.nextElementSibling) {
+    // Look at the next two elements only, so a label never grabs an unrelated field further down.
+    for (let el = l.nextElementSibling, i = 0; el && el.tagName !== 'LABEL' && i < 2; el = el.nextElementSibling, i++) {
       const ctl = el.matches(LABEL_CTL) ? el : el.querySelector(LABEL_CTL);
       const group = !ctl && (el.matches('.type-pick, .seg, [role=group]') ? el : el.querySelector('.type-pick, .seg'));
       if (ctl) { ctl.id ||= 'nt-f' + (++labelSeq); l.htmlFor = ctl.id; return; }
@@ -455,7 +473,8 @@ function linkLabels(root) {
     h.id ||= 'nt-h' + (++labelSeq); d.setAttribute('aria-labelledby', h.id);
   });
 }
-new MutationObserver(list => { for (const m of list) for (const n of m.addedNodes) if (n.nodeType === 1) linkLabels(n.parentElement || n); })
+// One pass per changed parent, not one per added child (a list of 300 rows used to rescan its parent 300 times).
+new MutationObserver(list => { const roots = new Set(); for (const m of list) for (const n of m.addedNodes) if (n.nodeType === 1) roots.add(n.parentElement || n); roots.forEach(linkLabels); })
   .observe(document.body, { childList: true, subtree: true });
 
 // ---------- dialogs ----------

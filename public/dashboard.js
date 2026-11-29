@@ -189,7 +189,7 @@ async function reportPage(main, arg) {
   main.innerHTML = skeleton('page');
   let doctors, all, firsts;
   try {
-    [doctors, all, firsts] = await Promise.all([listDoctors(), listSessions({ from: prev + '-01', to: end }),
+    [doctors, all, firsts] = await Promise.all([listTreaters(), listSessions({ from: prev + '-01', to: end }),
       sb.rpc('patient_first_seen', { p_from: start, p_to: end }).then(check)]);
   }
   catch (err) { main.innerHTML = `<div class="card empty">${esc(err.message)}</div>`; return; }
@@ -210,7 +210,7 @@ async function reportPage(main, arg) {
     const ds = m.filter(s => s.doctor_id === d.id);
     return { d, n: ds.length, patients: new Set(ds.map(pkey)).size, hours: ds.reduce((a, s) => a + (s.duration_min || 0), 0) / 60,
       types: TYPE_ORDER.map(k => ds.filter(s => s.session_type === k).length), last: ds.reduce((a, s) => (s.session_date > a ? s.session_date : a), '') };
-  }).filter(r => r.n || r.d.active).sort((a, b) => b.n - a.n);
+  }).filter(r => r.n || (r.d.active && r.d.role === 'doctor')).sort((a, b) => b.n - a.n); // founders show only in months they treated someone
   const days = Array.from({ length: daysBetween(start, end) + 1 }, (_, i) => {
     const day = addDays(start, i), v = m.filter(s => s.session_date === day).length;
     return { value: v, current: day === td, label: String(i + 1), title: `${fmtDay(day, { weekday: 'short', day: 'numeric', month: 'short' })}: ${v}` };
@@ -233,7 +233,7 @@ async function reportPage(main, arg) {
         ${kpi(patients.size, t('rep.patients'))}
         ${kpi(newPatients.length, t('rep.newPatients'))}
         ${kpi(fmtNum(hours), t('rep.hours'))}
-        ${kpi(`<bdi dir="ltr">${rows.filter(r => r.n).length} / ${doctors.filter(d => d.active).length}</bdi>`, t('rep.activeDoctors'))}
+        ${kpi(`<bdi dir="ltr">${rows.filter(r => r.n).length} / ${doctors.filter(d => d.active && d.role === 'doctor').length}</bdi>`, t('rep.activeDoctors'))}
       </div>
       ${m.length ? '' : `<p class="empty-note">${t('rep.empty', { month: esc(monthName) })}</p>`}
       <h3 class="rep-section">${t('rep.byDoctor')}</h3>

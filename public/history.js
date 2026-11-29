@@ -10,19 +10,34 @@ const VISIT_FIELDS = ['doctor_id', 'patient_id', 'patient_name', 'location', 'lo
 // Only these fields are listed in "what changed" (the rest are internal).
 const SHOWN_FIELDS = ['patient_name', 'location', 'location_url', 'session_date', 'session_time', 'session_type', 'duration_min', 'notes', 'appt_date', 'appt_time',
   'status', 'doctor_id', 'assigned_doctor_id', 'full_name', 'title', 'specialty', 'phone', 'area', 'bio', 'active', 'condition', 'preferred_date', 'preferred_time', 'address', 'color', 'availability'];
-// Fields "Undo" may put back, per table (visit status stays out: done/cancelled visits have their own rules).
+// Fields "Undo" may put back, per table. Left out on purpose:
+//  * visit status: done/cancelled visits have their own rules;
+//  * a visit's doctor: "Change doctor" also updates the patient request, so moving it back must go through that too;
+//  * a session's doctor: it can't be changed after the session is logged;
+//  * a profile's on/off switch: turning a doctor off asks where their planned visits go, Undo would skip that.
+// Only doctor profiles can be undone (founders and partners are edited elsewhere).
 const UNDO_FIELDS = {
-  sessions: SESSION_FIELDS.filter(k => k !== 'doctor_id'), // a session's doctor can't be changed after it is logged
-  appointments: VISIT_FIELDS.filter(k => k !== 'status'),
+  sessions: SESSION_FIELDS.filter(k => k !== 'doctor_id'),
+  appointments: VISIT_FIELDS.filter(k => k !== 'status' && k !== 'doctor_id'),
   patients: ['full_name', 'phone', 'condition', 'notes'],
-  profiles: ['full_name', 'title', 'specialty', 'phone', 'area', 'bio', 'active', 'availability'],
+  profiles: ['full_name', 'title', 'specialty', 'phone', 'area', 'bio', 'availability'],
 };
-const undoKeys = c => Object.keys(c.new_data || {}).filter(k => (UNDO_FIELDS[c.table_name] || []).includes(k) && JSON.stringify(c.old_data?.[k]) !== JSON.stringify(c.new_data[k]));
+const undoKeys = c => {
+  if (c.table_name === 'profiles' && (c.new_data?.role ?? c.old_data?.role) !== 'doctor') return [];
+  return Object.keys(c.new_data || {}).filter(k => (UNDO_FIELDS[c.table_name] || []).includes(k) && JSON.stringify(c.old_data?.[k]) !== JSON.stringify(c.new_data[k]));
+};
 const rowId = c => (c.new_data || c.old_data || {}).id;
+const sameVal = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
-// Puts the changed fields back to how they were before this edit.
+// Puts the changed fields back to how they were before this edit. If someone changed those fields again since
+// (after this page was loaded), it stops instead of overwriting their newer edit.
 async function undoEdit(c) {
-  const patch = Object.fromEntries(undoKeys(c).map(k => [k, c.old_data[k]]));
+  const keys = undoKeys(c);
+  const now = check(await sb.from(c.table_name).select(keys.join(',')).eq('id', rowId(c)).maybeSingle());
+  if (!now) throw new Error(t('hist.undoGone'));
+  if (keys.some(k => !sameVal(now[k], c.new_data[k]))) throw new Error(t('hist.undoChanged'));
+  const patch = Object.fromEntries(keys.map(k => [k, c.old_data[k]]));
+  if (patch.patient_id && !(await listPatients(true)).some(p => p.id === patch.patient_id)) delete patch.patient_id; // that patient is gone
   const rows = check(await sb.from(c.table_name).update(patch).eq('id', rowId(c)).select('id'));
   if (!rows.length) throw new Error(t('hist.undoGone'));
 }

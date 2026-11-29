@@ -6,6 +6,9 @@
 function route() { return (location.hash.replace(/^#\/?/, '') || '').split('/'); }
 window.addEventListener('hashchange', () => { window.scrollTo(0, 0); render(); }); // a new page starts at the top
 
+// Offline support (sw.js): only on the real site, not on localhost, so local testing always sees fresh files.
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+
 async function boot() {
   try { state.user = await loadMe(); } catch { state.user = null; }
   sb.auth.onAuthStateChange(event => {
@@ -141,6 +144,7 @@ function shell(active, renderPage) {
   wireLangButtons();
   document.getElementById('out').onclick = async () => {
     if (!await confirmAction({ title: t('confirm.logout'), confirm: t('me.logout') })) return;
+    try { localStorage.removeItem(meKey(u.id)); localStorage.removeItem(`nt_visits_${u.id}`); } catch { /* fine */ } // the offline copies go too
     state.user = null; location.hash = ''; await sb.auth.signOut({ scope: 'local' }); render(); // only this device
   };
   document.getElementById('pw').onclick = u.role === 'doctor' ? askForPasswordModal : passwordModal;

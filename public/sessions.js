@@ -4,6 +4,8 @@
 
 // ---------- session form (shared by doctors and founders) ----------
 // `fees`: founders' price/commission fields (saved to session_fees; doctors never see them).
+// Now, rounded down to 5 minutes ("14:35"): a new session is usually logged right after it ends.
+const nowTime = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes() - d.getMinutes() % 5).padStart(2, '0')}`; };
 function sessionFormHtml(s = {}, { doctors, future = false, fees = false } = {}) {
   const type = s.session_type || 'Home visit';
   return `
@@ -20,7 +22,7 @@ function sessionFormHtml(s = {}, { doctors, future = false, fees = false } = {})
       <p class="muted small">${t('form.mapLink.help')}</p></div>
     <div class="grid3">
       <div class="field"><label>${t('form.date')}</label><input name="session_date" type="date" required value="${esc(s.session_date || today())}" ${future ? '' : `max="${today()}"`}></div>
-      <div class="field"><label>${t('form.time')}</label><input name="session_time" type="time" value="${esc(s.session_time)}"></div>
+      <div class="field"><label>${t('form.time')}</label><input name="session_time" type="time" value="${esc(s.session_time || (s.id || future ? '' : nowTime()))}"></div>
       <div class="field"><label>${t('form.minutes')}</label><input name="duration_min" type="number" min="0" max="600" step="5" value="${esc(s.duration_min ?? 45)}"></div>
     </div>
     <div class="field"><label>${t('form.notes')} <span class="muted">${t('form.optional')}</span></label><textarea name="notes" dir="auto" placeholder="${esc(t('form.notes.ph'))}">${esc(s.notes)}</textarea></div>
@@ -55,7 +57,20 @@ function wirePatientPicker(root) {
     info.textContent = p ? [p.condition, p.phone].filter(Boolean).join(' · ') : '';
   };
   const close = () => { box.innerHTML = ''; input.setAttribute('aria-expanded', 'false'); active = -1; };
-  const pick = p => { input.value = p.full_name; idEl.value = p.id; fill(p); close(); input.dispatchEvent(new Event('change', { bubbles: true })); };
+  const pick = p => { input.value = p.full_name; idEl.value = p.id; fill(p); close(); input.dispatchEvent(new Event('change', { bubbles: true })); prefillPlace(p); };
+  // A known patient: fill the place and map link from their last session, if those boxes are still empty.
+  const form = root.closest('form');
+  const prefillPlace = async p => {
+    if (!form?.elements.location || form.elements.location.value.trim()) return;
+    try {
+      const last = check(await sb.from('sessions').select('location, location_url').eq('patient_id', p.id)
+        .order('session_date', { ascending: false }).limit(1).maybeSingle());
+      if (!last || form.elements.location.value.trim()) return;
+      form.elements.location.value = last.location || '';
+      if (form.elements.location_url && !form.elements.location_url.value) form.elements.location_url.value = last.location_url || '';
+      form.elements.location.dispatchEvent(new Event('input', { bubbles: true })); // keeps the draft in step
+    } catch { /* no signal: the doctor types it */ }
+  };
   const draw = () => {
     const q = nameKey(input.value);
     if (!q) { close(); return; }
@@ -151,13 +166,16 @@ function sessionRows(list, { showDoctor = true, editable = false } = {}) {
 // ---------- doctor home: "Today" ----------
 // What a doctor needs during the day: visits still to close, today's visits with a one-tap
 // "Mark done", the next few days, a form to log any other session, and their recent sessions.
-function visitRow(a, { showDate = false } = {}) {
-  const planned = a.status === 'planned';
+// `queued`: visit ids whose "Mark done" is waiting in the outbox (no signal yet), so it isn't logged twice.
+function visitRow(a, { showDate = false, queued = new Set(), canEdit = false } = {}) {
+  const planned = a.status === 'planned', waiting = planned && queued.has(a.id);
   return `<div class="visit-row ${a.status}">
     <div class="vr-time">${showDate ? `<b>${fmtDay(a.appt_date, { weekday: 'short', day: 'numeric', month: 'short' })}</b>` : ''}<span>${esc(a.appt_time || t('sched.anyTime'))}</span></div>
     <div class="vr-main"><b dir="auto">${esc(a.patient_name)}</b>
       <span class="muted small" dir="auto">${a.session_type ? esc(typeLabel(a.session_type)) + ' · ' : ''}${esc(a.location || '')}${mapLinkHtml(a.location_url)}</span></div>
-    <div class="vr-actions">${planned ? `<button type="button" class="btn sm" data-done="${a.id}">✓ ${t('sched.markDone')}</button>` : statusBadge(a.status)}
+    <div class="vr-actions">${waiting ? `<span class="status waiting">${icon('upload')} ${t('today.waiting')}</span>`
+      : planned ? `<button type="button" class="btn sm" data-done="${a.id}">✓ ${t('sched.markDone')}</button>`
+      : canEdit && a.session_id ? `<button type="button" class="btn ghost sm" data-editsess="${a.session_id}">${t('today.editSession')}</button>` : statusBadge(a.status)}
       <button type="button" class="btn ghost sm" data-open="${a.id}" aria-label="${esc(t('today.details'))}" title="${esc(t('today.details'))}">⋯</button></div>
   </div>`;
 }
@@ -190,30 +208,45 @@ async function doctorPortal(main) {
   const form = $('new'); wireTypePick(form); wireDraft(form, 'log');
   let allSessions = false;
 
+  // The last list of visits is kept on this phone: with no signal the doctor still sees today's visits and addresses.
+  const visitsKey = `nt_visits_${u.id}`;
+  let recent = []; // sessions of the last 30 days, for "Edit session" on a done visit
   const loadVisits = async () => {
-    let visits;
-    try { visits = await listAppointments({ from: addDays(td, -30), to: addDays(td, 3), doctorId: u.id, statuses: ['planned', 'done'] }); }
-    catch (err) { $('todaylist').innerHTML = `<div class="empty">${esc(err.message)}</div>`; return; }
+    let visits, savedAt = null;
+    try {
+      visits = await listAppointments({ from: addDays(td, -30), to: addDays(td, 3), doctorId: u.id, statuses: ['planned', 'done'] });
+      try { localStorage.setItem(visitsKey, JSON.stringify({ at: Date.now(), visits })); } catch { /* full/blocked */ }
+    } catch (err) {
+      let saved = null; try { saved = JSON.parse(localStorage.getItem(visitsKey) || 'null'); } catch { /* blocked */ }
+      if (!isNetworkError(err) || !saved) { $('todaylist').innerHTML = `<div class="empty">${esc(err.message)}</div>`; return; }
+      visits = saved.visits; savedAt = saved.at;
+    }
+    const queued = new Set(readOutbox().filter(x => x.kind === 'complete').map(x => x.apptId));
+    const row = (a, o = {}) => visitRow(a, { ...o, queued, canEdit: recent.some(s => s.id === a.session_id) });
     const open = visits.filter(a => a.status === 'planned' && a.appt_date < td);
     const now = visits.filter(a => a.appt_date === td);
     const soon = visits.filter(a => a.status === 'planned' && a.appt_date > td);
     $('closing').innerHTML = open.length ? `<section class="card closing-card"><div class="card-head"><h2>${icon('warn')} ${t('today.closing', { n: open.length })}</h2></div>
-      <p class="muted small">${t('today.closingHelp')}</p>${open.map(a => visitRow(a, { showDate: true })).join('')}</section>` : '';
-    $('todaylist').innerHTML = now.length ? now.map(a => visitRow(a)).join('')
-      : `<div class="empty friendly small-empty"><span class="big" aria-hidden="true">☀️</span><p>${t('today.none')}</p></div>`;
-    $('soon').innerHTML = soon.length ? `<h3 class="sub-title">${t('today.soon')}</h3>${soon.map(a => visitRow(a, { showDate: true })).join('')}` : '';
+      <p class="muted small">${t('today.closingHelp')}</p>${open.map(a => row(a, { showDate: true })).join('')}</section>` : '';
+    $('todaylist').innerHTML = (savedAt ? `<p class="saved-copy small">${icon('warn')} ${t('today.savedCopy', { time: new Date(savedAt).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) })}</p>` : '')
+      + (now.length ? now.map(a => row(a)).join('')
+      : `<div class="empty friendly small-empty"><span class="big" aria-hidden="true">☀️</span><p>${t('today.none')}</p></div>`);
+    $('soon').innerHTML = soon.length ? `<h3 class="sub-title">${t('today.soon')}</h3>${soon.map(a => row(a, { showDate: true })).join('')}` : '';
+    main.querySelectorAll('[data-editsess]').forEach(b => b.onclick = () => editSessionModal(recent.find(s => s.id == b.dataset.editsess), refresh));
     main.querySelectorAll('[data-done]').forEach(b => b.onclick = () => markDoneModal(visits.find(a => a.id == b.dataset.done), refresh));
     main.querySelectorAll('[data-open]').forEach(b => b.onclick = () => visitModal(visits.find(a => a.id == b.dataset.open), refresh));
   };
   const loadSessions = async () => {
     const sessions = await listSessions({ doctorId: u.id, from: allSessions ? null : addDays(td, -30) });
+    recent = sessions;
     $('count').textContent = t(allSessions ? 'portal.total' : 'today.last30', { n: sessions.length });
     $('older').hidden = allSessions;
     $('mine').innerHTML = sessions.length ? sessionRows(sessions, { showDoctor: false, editable: true })
       : `<div class="empty friendly"><span class="big" aria-hidden="true">📝</span><p>${t('portal.empty')}</p></div>`;
     main.querySelectorAll('#mine [data-edit]').forEach(b => b.onclick = () => editSessionModal(sessions.find(x => x.id == b.dataset.edit), refresh));
   };
-  const refresh = () => { loadVisits(); loadSessions().catch(err => { $('mine').innerHTML = `<div class="empty">${esc(err.message)}</div>`; }); };
+  // Sessions first (quick), so a done visit can offer "Edit session"; visits still show if sessions fail.
+  const refresh = () => { loadSessions().catch(err => { $('mine').innerHTML = `<div class="empty">${esc(err.message)}</div>`; }).finally(loadVisits); };
   $('older').onclick = () => { allSessions = true; $('mine').innerHTML = skeleton('table'); loadSessions(); };
 
   onSubmit(form, async () => {

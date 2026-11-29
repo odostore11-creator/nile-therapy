@@ -46,20 +46,31 @@ function coordsFromLink(link: string): [number, number] | null {
   const lat = +m[1], lng = +m[2];
   return inEgypt(lat, lng) ? [lat, lng] : null;
 }
+const AREA_TYPES = new Set(['suburb', 'quarter', 'neighbourhood', 'city_district', 'district', 'borough', 'city', 'town', 'village', 'hamlet', 'residential']);
+// How OpenStreetMap spells the governorates we cover (its English names differ, e.g. Giza is "Aj Jiza").
+const GOV_ALIASES: Record<string, string[]> = {
+  Cairo: ['cairo', 'al qahirah'], Giza: ['giza', 'jiza', 'gizeh'], Qalyubia: ['qalyubia', 'qalyubiyah', 'qalyubiyya', 'kalyubia'],
+  Sharqia: ['sharqia', 'sharqiyah', 'sharkia'], Alexandria: ['alexandria', 'iskandariyah'],
+};
 /** No pin and no link: look the typed area up on OpenStreetMap (Nominatim), e.g. "nasr city" in Cairo. Only the address text
  * and governorate are sent (no name or phone). Accepted only if the place is inside the governorate the patient chose,
  * so a vague or wrong address isn't auto-booked far away; anything else goes to the founders as before. */
 async function coordsFromAddress(address: string, governorate: string): Promise<[number, number] | null> {
   try {
-    const q = new URLSearchParams({ q: `${address}, ${governorate}, Egypt`, format: 'jsonv2', countrycodes: 'eg', addressdetails: '1', limit: '3', 'accept-language': 'en' });
-    const r = await fetch('https://nominatim.openstreetmap.org/search?' + q, { headers: { 'User-Agent': 'booking-geocoder/1.0' }, signal: AbortSignal.timeout(6000) });
-    if (!r.ok) return null;
-    const list = await r.json() as { lat: string; lon: string; address?: Record<string, string> }[];
-    const gov = governorate.toLowerCase();
+    const q = new URLSearchParams({ q: `${address}, ${governorate}, Egypt`, format: 'jsonv2', countrycodes: 'eg', addressdetails: '1', limit: '5', 'accept-language': 'en' });
+    // Nominatim's usage policy asks for a User-Agent that names the application and a way to reach it.
+    const r = await fetch('https://nominatim.openstreetmap.org/search?' + q, { headers: { 'User-Agent': 'NileTherapyBooking/1.0 (+https://niletherapy.org)' }, signal: AbortSignal.timeout(6000) });
+    if (!r.ok) { console.warn('geocode http', r.status); return null; }
+    const list = await r.json() as { lat: string; lon: string; name?: string; addresstype?: string; address?: Record<string, string> }[];
+    const names = GOV_ALIASES[governorate] ?? [governorate.toLowerCase()];
     for (const x of list) {
+      // Only real areas (a district, suburb, town…), never a shop or hotel that happens to share the words, and never just the
+      // governorate's own city ("Cairo" lands on downtown and would auto-book the wrong doctor). Those go to the founders.
+      if (!AREA_TYPES.has(x.addresstype ?? '')) continue;
+      if (names.some(n => (x.name ?? '').toLowerCase().includes(n))) continue;
       const where = [x.address?.state, x.address?.city, x.address?.county].filter(Boolean).join(' ').toLowerCase();
       const lat = +x.lat, lng = +x.lon;
-      if (where.includes(gov) && inEgypt(lat, lng)) return [lat, lng];
+      if (names.some(n => where.includes(n)) && inEgypt(lat, lng)) return [lat, lng];
     }
   } catch (e) { console.warn('geocode failed', e); }
   return null;
