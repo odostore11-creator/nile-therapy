@@ -1102,3 +1102,36 @@ html[dir="rtl"] td[dir="auto"], html[dir="rtl"] td [dir="auto"] { text-align: ri
   .band-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .band-3 .stat { padding: 12px; }
 }
+
+/* Doctors' Today: the next visit, big and thumb-friendly, right under the band. */
+.next-visit { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 20px 22px; margin-bottom: 18px;
+  box-shadow: 0 1px 2px rgba(11, 79, 92, .05), 0 12px 28px rgba(11, 79, 92, .08); }
+.nv-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.nv-label { display: inline-flex; align-items: center; gap: 8px; color: var(--brand); font-weight: 700; font-size: 13px; }
+.nv-label::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--brand); box-shadow: 0 0 0 4px var(--water-soft); }
+.nv-when { font-weight: 700; color: var(--brand-ink); font-size: 15px; }
+.next-visit h2 { font-size: 24px; line-height: 1.3; }
+.nv-where { margin: 4px 0 16px; color: var(--muted); }
+.nv-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.nv-actions .btn { min-height: 48px; padding-inline: 22px; font-size: 16px; }
+.nv-actions .btn .ic { width: 20px; height: 20px; }
+@media (max-width: 980px) {
+  .next-visit { padding: 18px 16px; border-radius: 18px; }
+  .next-visit h2 { font-size: 21px; }
+  .nv-actions .btn { flex: 1 1 calc(50% - 5px); min-height: 52px; padding-inline: 12px; white-space: nowrap; }
+  .nv-actions .btn[data-done] { order: -1; flex-basis: 100%; } /* Mark done first and full width on phones */
+}
+
+/* Opening a page: sections rise in one after another (short, once; live redraws don't replay it). */
+@media (prefers-reduced-motion: no-preference) {
+  .page-in > *, .page-in .ov-grid > *, .page-in .portal > * { animation: page-in .45s cubic-bezier(.16, 1, .3, 1) both; }
+  .page-in > :nth-child(2) { animation-delay: .06s; } .page-in > :nth-child(3) { animation-delay: .12s; }
+  .page-in > :nth-child(4) { animation-delay: .18s; } .page-in > :nth-child(n+5) { animation-delay: .24s; }
+  .page-in .ov-grid > :nth-child(1), .page-in .portal > :nth-child(1) { animation-delay: .2s; }
+  .page-in .ov-grid > :nth-child(2), .page-in .portal > :nth-child(2) { animation-delay: .26s; }
+  .page-in .ov-grid > :nth-child(3) { animation-delay: .32s; } .page-in .ov-grid > :nth-child(n+4) { animation-delay: .38s; }
+  .page-in .band .stat { animation: page-in .5s cubic-bezier(.16, 1, .3, 1) both; }
+  .page-in .band .stat:nth-child(2) { animation-delay: .05s; } .page-in .band .stat:nth-child(3) { animation-delay: .1s; } .page-in .band .stat:nth-child(4) { animation-delay: .15s; }
+  .page-in .next-visit { animation: page-in .45s cubic-bezier(.16, 1, .3, 1) both; }
+}
+@keyframes page-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }

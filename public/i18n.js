@@ -46,6 +46,7 @@ const STRINGS = {
     'th.date': 'Date', 'th.doctor': 'Doctor', 'th.patient': 'Patient', 'th.type': 'Type',
     'th.location': 'Location', 'th.min': 'Min', 'th.notes': 'Notes',
 
+    'next.title': 'Next visit', 'next.today': 'Today', 'next.map': 'Open map',
     'band.today': 'Visits today', 'band.soon': 'Coming up', 'band.month': 'Sessions, last 30 days',
     'portal.hi': 'Hi, {name}', 'portal.sub': 'Your visits come from the founders and website bookings. After each visit, mark it done or log the session.',
     'portal.log': 'Log a completed session', 'portal.submit': 'Save session', 'portal.mine': 'My sessions',
@@ -573,6 +574,7 @@ const STRINGS = {
     'th.date': 'التاريخ', 'th.doctor': 'الطبيب', 'th.patient': 'المريض', 'th.type': 'النوع',
     'th.location': 'المكان', 'th.min': 'دقيقة', 'th.notes': 'ملاحظات',
 
+    'next.title': 'زيارتك القادمة', 'next.today': 'اليوم', 'next.map': 'افتح الخريطة',
     'band.today': 'زيارات اليوم', 'band.soon': 'زيارات قادمة', 'band.month': 'جلسات آخر 30 يوم',
     'portal.hi': 'أهلاً، {name}', 'portal.sub': 'مواعيدك تأتي من المؤسسين وحجوزات الموقع. بعد كل زيارة سجّلها كمنجزة أو سجّل الجلسة.',
     'portal.log': 'تسجيل جلسة تمت', 'portal.submit': 'حفظ الجلسة', 'portal.mine': 'جلساتي',

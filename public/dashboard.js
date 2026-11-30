@@ -20,7 +20,7 @@ function delta(now, before, label = t('ov.vsBefore')) {
   if (d === 0) return `<span class="delta">= ${t('ov.same')}</span>`;
   return `<span class="delta ${d > 0 ? 'up' : 'down'}" title="${esc(label)}">${d > 0 ? '▲' : '▼'} <bdi dir="ltr">${Math.abs(d)}%</bdi> <span class="delta-label">${label}</span></span>`;
 }
-const kpi = (n, label, extra = '') => `<div class="stat"><div class="n">${n}</div><div class="l">${label}</div>${extra ? `<div class="kpi-extra">${extra}</div>` : ''}</div>`;
+const kpi = (n, label, extra = '') => `<div class="stat"><div class="n"${typeof n === 'number' ? ` data-n="${n}"` : ''}>${n}</div><div class="l">${label}</div>${extra ? `<div class="kpi-extra">${extra}</div>` : ''}</div>`;
 
 // Vertical bars over time. Up to 14 bars every bar shows its number; with more (daily charts) only the latest and the
 // highest do, so the numbers don't crowd. Every bar has a tooltip.
@@ -145,6 +145,7 @@ async function overviewPage(main) {
           : `<p class="muted small">${t('ov.nothingBooked')} <a href="#/schedule">${t('ov.toSchedule')}</a></p>`}
       </section>
     </div>`;
+  main.querySelectorAll('.band .n[data-n]').forEach(el => countUp(el, +el.dataset.n));
   wireReminders(main, doctors);
   main.querySelectorAll('[data-visit]').forEach(b => b.onclick = () => visitModal(unclosed.find(a => a.id == b.dataset.visit), () => overviewPage(main), doctors));
 }

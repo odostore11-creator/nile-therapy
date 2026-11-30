@@ -180,6 +180,24 @@ function visitRow(a, { showDate = false, queued = new Set(), canEdit = false } =
   </div>`;
 }
 
+// The one visit to think about now: the first open visit today (by time), or else the next booked one.
+// Big and thumb-friendly: who, when, where, a map button and Mark done.
+function nextVisitCard(now, soon, queued) {
+  const byTime = (x, y) => (x.appt_date + (x.appt_time || '99')).localeCompare(y.appt_date + (y.appt_time || '99'));
+  const a = now.filter(v => v.status === 'planned' && !queued.has(v.id)).sort(byTime)[0] || [...soon].sort(byTime)[0];
+  if (!a) return '';
+  const isToday = a.appt_date === today();
+  const when = `${isToday ? t('next.today') : fmtDay(a.appt_date, { weekday: 'long', day: 'numeric', month: 'short' })}${a.appt_time ? ` · <bdi dir="ltr">${esc(a.appt_time)}</bdi>` : ''}`;
+  const map = /^https:\/\//i.test(a.location_url || '') ? `<a class="btn ghost" href="${esc(a.location_url)}" target="_blank" rel="noopener">${icon('map')}${t('next.map')}</a>` : '';
+  return `<section class="next-visit">
+    <div class="nv-top"><span class="nv-label">${t('next.title')}</span><span class="nv-when">${when}</span></div>
+    <h2 dir="auto">${esc(a.patient_name)}</h2>
+    <p class="nv-where" dir="auto">${a.session_type ? esc(typeLabel(a.session_type)) + ' · ' : ''}${esc(a.location || '')}</p>
+    <div class="nv-actions">${map}${isToday ? `<button type="button" class="btn" data-done="${a.id}">✓ ${t('sched.markDone')}</button>` : ''}
+      <button type="button" class="btn ghost" data-open="${a.id}">${t('today.details')}</button></div>
+  </section>`;
+}
+
 async function doctorPortal(main) {
   const u = state.user, td = today();
   main.innerHTML = `
@@ -190,6 +208,7 @@ async function doctorPortal(main) {
         <div class="stat"><div class="n" id="b-soon">–</div><div class="l">${t('band.soon')}</div></div>
         <div class="stat"><div class="n" id="b-month">–</div><div class="l">${t('band.month')}</div></div></div>
     </section>
+    <div id="next"></div>
     <div id="outbox"></div>
     <div id="closing"></div>
     <section class="card today-card">
@@ -236,7 +255,8 @@ async function doctorPortal(main) {
     $('todaylist').innerHTML = (savedAt ? `<p class="saved-copy small">${icon('warn')} ${t('today.savedCopy', { time: new Date(savedAt).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) })}</p>` : '')
       + (now.length ? now.map(a => row(a)).join('')
       : `<div class="empty friendly small-empty"><span class="big" aria-hidden="true">☀️</span><p>${t('today.none')}</p></div>`);
-    $('b-today').textContent = now.length; $('b-soon').textContent = soon.length;
+    countUp($('b-today'), now.length); countUp($('b-soon'), soon.length);
+    $('next').innerHTML = nextVisitCard(now, soon, queued);
     $('soon').innerHTML = soon.length ? `<h3 class="sub-title">${t('today.soon')}</h3>${soon.map(a => row(a, { showDate: true })).join('')}` : '';
     main.querySelectorAll('[data-editsess]').forEach(b => b.onclick = () => editSessionModal(recent.find(s => s.id == b.dataset.editsess), refresh));
     main.querySelectorAll('[data-done]').forEach(b => b.onclick = () => markDoneModal(visits.find(a => a.id == b.dataset.done), refresh));
@@ -245,7 +265,7 @@ async function doctorPortal(main) {
   const loadSessions = async () => {
     const sessions = await listSessions({ doctorId: u.id, from: allSessions ? null : addDays(td, -30) });
     recent = sessions;
-    $('b-month').textContent = sessions.filter(s => s.session_date >= addDays(td, -30)).length;
+    countUp($('b-month'), sessions.filter(s => s.session_date >= addDays(td, -30)).length);
     $('count').textContent = t(allSessions ? 'portal.total' : 'today.last30', { n: sessions.length });
     $('older').hidden = allSessions;
     $('mine').innerHTML = sessions.length ? sessionRows(sessions, { showDoctor: false, editable: true })

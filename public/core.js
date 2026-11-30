@@ -445,6 +445,15 @@ const ICONS = {
   map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
   upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M5 20h14"/>',
 };
+// A number in the home band counts up once when its page opens (not on live redraws, not for people who asked for less motion).
+function countUp(el, n) {
+  if (!el) return;
+  const opening = el.closest('#main')?.classList.contains('page-in');
+  if (!opening || !(n > 0) || matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = n; return; }
+  const t0 = performance.now(), dur = 700;
+  const step = now => { const k = Math.min(1, (now - t0) / dur); el.textContent = Math.round(n * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); };
+  el.textContent = 0; requestAnimationFrame(step);
+}
 const icon = name => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
 
 // ---------- labels for screen readers ----------
