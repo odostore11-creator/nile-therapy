@@ -106,10 +106,18 @@ async function overviewPage(main) {
   const first = state.user.full_name.replace(/^(Dr\.?|د\.)\s*/i, '').split(' ')[0];
   const nothingYet = !doctors.some(d => d.stats.total > 0) && !upcoming.length;
   main.innerHTML = `
-    <div class="head">
-      <div><h1>${t('ov.title')}</h1><p class="muted" dir="auto">${esc(t('ov.hello', { name: first }))} · ${fmtDay(td, { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn ghost" href="#/schedule">${t('ov.toSchedule')}</a><a class="btn" href="#/report">${t('ov.toReport')}</a></div>
-    </div>
+    <section class="band">
+      <div class="head">
+        <div class="band-who">${avatarHtml(state.user)}<div><h1 dir="auto">${esc(t('ov.hello', { name: first }))}</h1><p class="muted">${t('ov.title')} · ${fmtDay(td, { weekday: 'long', day: 'numeric', month: 'long' })}</p></div></div>
+        <div class="band-actions"><a class="btn ghost" href="#/schedule">${t('ov.toSchedule')}</a><a class="btn" href="#/report">${t('ov.toReport')}</a></div>
+      </div>
+      <div class="stats">
+        ${kpi(thisWeek.length, t('ov.kpi.week'), delta(thisWeek.length, lastWeekSoFar.length))}
+        ${kpi(thisMonth.length, t('ov.kpi.month'), delta(thisMonth.length, lastMonthSoFar.length))}
+        ${kpi(`<bdi dir="ltr">${activeThisWeek.size} / ${active.length}</bdi>`, t('ov.kpi.active'))}
+        ${kpi(upcoming.length, t('ov.kpi.upcoming'))}
+      </div>
+    </section>
     ${nothingYet ? firstDayCard(doctors.length) : ''}
     ${unclosed.length ? `<section class="card closing-card"><div class="card-head"><h2>${icon('warn')} ${t('ov.unclosed', { n: unclosed.length })}</h2></div>
       <p class="muted small">${t('ov.unclosedHelp')}</p>
@@ -118,12 +126,6 @@ async function overviewPage(main) {
         <td class="c-doctor" dir="auto">${esc(a.doctor_name)}</td><td class="c-patient" dir="auto"><strong>${esc(a.patient_name)}</strong></td>
         <td class="c-edit"><button type="button" class="btn ghost sm" data-visit="${a.id}">${t('common.open')}</button></td></tr>`).join('')}</tbody></table></div>
       ${unclosed.length > 8 ? `<p class="muted small">${t('ov.more', { n: unclosed.length - 8 })}</p>` : ''}</section>` : ''}
-    <div class="stats">
-      ${kpi(thisWeek.length, t('ov.kpi.week'), delta(thisWeek.length, lastWeekSoFar.length))}
-      ${kpi(thisMonth.length, t('ov.kpi.month'), delta(thisMonth.length, lastMonthSoFar.length))}
-      ${kpi(`<bdi dir="ltr">${activeThisWeek.size} / ${active.length}</bdi>`, t('ov.kpi.active'))}
-      ${kpi(upcoming.length, t('ov.kpi.upcoming'))}
-    </div>
     <div class="ov-grid">
       <section class="card ov-wide"><h2 class="card-title">${t('ov.weekly')}</h2><p class="muted small">${t('ov.weeklySub')}</p>${columnChart(weeks, t('ov.weekly'))}</section>
       <section class="card"><h2 class="card-title">${t('ov.attention')}</h2><p class="muted small">${t('ov.attentionSub')}</p>

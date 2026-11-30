@@ -183,8 +183,13 @@ function visitRow(a, { showDate = false, queued = new Set(), canEdit = false } =
 async function doctorPortal(main) {
   const u = state.user, td = today();
   main.innerHTML = `
-    <div class="head"><div><h1 dir="auto">${esc(t('portal.hi', { name: u.full_name.split(' ').slice(0, 2).join(' ') }))}</h1>
-      <p class="muted">${fmtDay(td, { weekday: 'long', day: 'numeric', month: 'long' })}</p></div></div>
+    <section class="band">
+      <div class="head"><div class="band-who">${avatarHtml(u)}<div><h1 dir="auto">${esc(t('portal.hi', { name: u.full_name.split(' ').slice(0, 2).join(' ') }))}</h1>
+        <p class="muted">${fmtDay(td, { weekday: 'long', day: 'numeric', month: 'long' })}</p></div></div></div>
+      <div class="stats band-3"><div class="stat"><div class="n" id="b-today">–</div><div class="l">${t('band.today')}</div></div>
+        <div class="stat"><div class="n" id="b-soon">–</div><div class="l">${t('band.soon')}</div></div>
+        <div class="stat"><div class="n" id="b-month">–</div><div class="l">${t('band.month')}</div></div></div>
+    </section>
     <div id="outbox"></div>
     <div id="closing"></div>
     <section class="card today-card">
@@ -231,6 +236,7 @@ async function doctorPortal(main) {
     $('todaylist').innerHTML = (savedAt ? `<p class="saved-copy small">${icon('warn')} ${t('today.savedCopy', { time: new Date(savedAt).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) })}</p>` : '')
       + (now.length ? now.map(a => row(a)).join('')
       : `<div class="empty friendly small-empty"><span class="big" aria-hidden="true">☀️</span><p>${t('today.none')}</p></div>`);
+    $('b-today').textContent = now.length; $('b-soon').textContent = soon.length;
     $('soon').innerHTML = soon.length ? `<h3 class="sub-title">${t('today.soon')}</h3>${soon.map(a => row(a, { showDate: true })).join('')}` : '';
     main.querySelectorAll('[data-editsess]').forEach(b => b.onclick = () => editSessionModal(recent.find(s => s.id == b.dataset.editsess), refresh));
     main.querySelectorAll('[data-done]').forEach(b => b.onclick = () => markDoneModal(visits.find(a => a.id == b.dataset.done), refresh));
@@ -239,6 +245,7 @@ async function doctorPortal(main) {
   const loadSessions = async () => {
     const sessions = await listSessions({ doctorId: u.id, from: allSessions ? null : addDays(td, -30) });
     recent = sessions;
+    $('b-month').textContent = sessions.filter(s => s.session_date >= addDays(td, -30)).length;
     $('count').textContent = t(allSessions ? 'portal.total' : 'today.last30', { n: sessions.length });
     $('older').hidden = allSessions;
     $('mine').innerHTML = sessions.length ? sessionRows(sessions, { showDoctor: false, editable: true })

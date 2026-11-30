@@ -52,13 +52,12 @@ function renderLogin() {
   $app.innerHTML = `
   <div class="login">
     <section class="login-art">
-      <img class="login-logo" src="logo-full.png" alt="Nile Therapy" width="280" height="272">
-      <div>
+      <div class="login-brand"><span class="login-mark"><img src="logo-mark.png" alt="" width="40" height="40"></span><span lang="en">Nile Therapy</span></div>
+      <div class="login-words">
         <h1>${t('login.tagline')}</h1>
         <p>${t('login.intro')}</p>
       </div>
       <p class="small">${t('login.internal')}</p>
-      ${waves}
     </section>
     <section class="login-form">
       ${langButton('corner')}

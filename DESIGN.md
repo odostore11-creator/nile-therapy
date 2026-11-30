@@ -182,7 +182,8 @@ Generous, friendly rounding: 10px for inputs and menu items, 14px for cards, 18p
 
 ### Buttons
 - **Shape:** full pill (999px).
-- **Primary:** Nile Teal gradient, white 600 text, 10px × 20px.
+- **Primary:** solid Nile Teal (as on niletherapy.org), white 600 text, 10px × 20px, min height 42px (44px on phones), soft teal shadow, presses to 98%.
+- **On deep-teal panels (login, home band):** white button with deep river text; ghost = translucent white with a white outline.
 - **Hover / Focus:** darker gradient; 2px teal focus ring offset 2px (water-green ring on the dark menu).
 - **Ghost / Danger:** white with reed or soft-red border, teal or red text.
 
@@ -200,6 +201,9 @@ Generous, friendly rounding: 10px for inputs and menu items, 14px for cards, 18p
 
 ### Navigation
 - Dark river-teal gradient menu with the lotus watermark; items 10px × 12px, 10px corners. Active item: water-green tint and 600 weight. Groups collapse; badges show counts in coral/red.
+
+### Deep-teal panels (signature)
+- Login page and the home band (founders' Overview, doctors' Today): deep river radial gradient with the faded Egypt map (`img/egypt-map.svg`, the Nile draws itself once), white text, numbers in translucent white tiles. Only these two places; every other page keeps the plain title row.
 
 ### Schedule visit chip (signature)
 - White card with a full teal-tinted border; done visits turn leaf with a green border; cancelled visits dashed and faded; time in bold teal on top.
