@@ -77,12 +77,13 @@ async function overviewPage(main) {
   main.innerHTML = skeleton('page');
   const td = today(), wk = weekStart(td), ms = monthStartOf(td), lastMs = shiftMonth(td.slice(0, 7), -1) + '-01';
   const from12 = addDays(wk, -7 * 11);
-  let doctors, sessions, upcoming, unclosed;
+  let doctors, sessions, upcoming, unclosed, seen;
   try {
-    [doctors, sessions, upcoming, unclosed] = await Promise.all([
+    [doctors, sessions, upcoming, unclosed, seen] = await Promise.all([
       listDoctors(), listSessions({ from: from12 < lastMs ? from12 : lastMs }),
       listAppointments({ from: td, to: addDays(td, 6), statuses: ['planned'] }),
       listAppointments({ from: addDays(td, -30), to: addDays(td, -1), statuses: ['planned'] }),
+      sb.rpc('doctor_activity').then(r => r.data || []).catch(() => []), // last login, for the "no sessions" list
     ]);
   } catch (err) { main.innerHTML = `<div class="card empty">${esc(err.message)}</div>`; return; }
 
@@ -100,8 +101,12 @@ async function overviewPage(main) {
   });
   const perDoctor = active.map(d => ({ label: d.full_name, value: thisMonth.filter(s => s.doctor_id === d.id).length, href: `#/doctors/${d.id}` }))
     .sort((a, b) => b.value - a.value);
+  // Doctors with work to log but nothing logged for 7+ days. A new doctor with no sessions ever and no visits booked has
+  // nothing to log yet, so they aren't listed. Each row also shows the last login, so "no sessions" isn't read as "never logged in".
+  const lastSeen = new Map(seen.map(a => [a.id, a.last_seen || a.last_sign_in]));
+  const hasVisits = new Set([...upcoming, ...unclosed].map(a => a.doctor_id));
   const quiet = active.map(d => ({ d, days: d.stats.last_session ? daysBetween(d.stats.last_session, td) : null }))
-    .filter(x => x.days === null || x.days >= 7).sort((a, b) => (b.days ?? 1e9) - (a.days ?? 1e9));
+    .filter(x => (x.days === null && hasVisits.has(x.d.id)) || x.days >= 7).sort((a, b) => (b.days ?? 1e9) - (a.days ?? 1e9));
 
   const first = state.user.full_name.replace(/^(Dr\.?|د\.)\s*/i, '').split(' ')[0];
   const nothingYet = !doctors.some(d => d.stats.total > 0) && !upcoming.length;
@@ -129,7 +134,7 @@ async function overviewPage(main) {
     <div class="ov-grid">
       <section class="card ov-wide"><h2 class="card-title">${t('ov.weekly')}</h2><p class="muted small">${t('ov.weeklySub')}</p>${columnChart(weeks, t('ov.weekly'))}</section>
       <section class="card"><h2 class="card-title">${t('ov.attention')}</h2><p class="muted small">${t('ov.attentionSub')}</p>
-        ${quiet.length ? `<ul class="alerts">${quiet.map(({ d, days }) => `<li><span class="alert-icon" aria-hidden="true">${icon('warn')}</span><span><a href="#/doctors/${d.id}" dir="auto">${esc(d.full_name)}</a><br><span class="muted small">${days === null ? t('ov.never') : t('ov.daysAgo', { n: days })}</span></span>
+        ${quiet.length ? `<ul class="alerts">${quiet.map(({ d, days }) => `<li><span class="alert-icon" aria-hidden="true">${icon('warn')}</span><span><a href="#/doctors/${d.id}" dir="auto">${esc(d.full_name)}</a><br><span class="muted small">${t('ov.seen', { a: ago(lastSeen.get(d.id)) })} · ${days === null ? t('ov.never') : t('ov.daysAgo', { n: days })}</span></span>
           <button type="button" class="btn ghost sm" data-remind="${d.id}" data-days="${days ?? ''}">${t('remind.btn')}</button></li>`).join('')}</ul>`
           : active.length ? `<p class="ok-line">✓ ${t('ov.allActive')}</p>` : `<p class="muted small">${t('ov.noData')}</p>`}
       </section>
