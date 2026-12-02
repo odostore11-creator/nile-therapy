@@ -83,7 +83,10 @@ function renderLogin() {
       const me = await loadMe();
       if (!me) throw new Error(t('err.accountOff'));
       state.user = me;
-      location.hash = me.role === 'admin' ? '#/overview' : me.role === 'tech' ? '' : me.role === 'partner' ? '#/send' : '#/log';
+      // A shared link (e.g. #/schedule) opened while logged out: go there after login. Otherwise the account's home page.
+      // render() already sends a page the role can't open back to that role's home.
+      const wanted = /^#\/[a-z]/.test(location.hash) && me.role !== 'tech';
+      if (!wanted) location.hash = me.role === 'admin' ? '#/overview' : me.role === 'tech' ? '' : me.role === 'partner' ? '#/send' : '#/log';
       render();
     } catch (err) { document.getElementById('err').textContent = err.message; btn.disabled = false; }
   };
