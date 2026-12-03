@@ -5,7 +5,7 @@
 // The database enforces this (RLS on founder_events). Weeks start on Saturday, like the schedule.
 
 const EVENT_KINDS = ['session', 'meeting', 'reminder', 'other'];
-const KIND_ICON = { session: '🩺', meeting: '👥', reminder: '⏰', other: '📌' };
+const KIND_ICON = { session: icon('steth'), meeting: icon('users'), reminder: icon('clock'), other: icon('pin') };
 const cal = { month: null, day: null, who: 'me' }; // who: 'me' | 'all' | a founder id
 
 // ---------- data ----------
@@ -228,12 +228,12 @@ async function calendarPage(main) {
       ${items.length ? items.map(e => `<div class="ev-row k-${e.kind} ${e.done ? 'done' : ''}">
           <div class="ev-time"><bdi>${esc(timeRange(e))}</bdi></div>
           <div class="ev-main"><b dir="auto">${KIND_ICON[e.kind]} ${esc(eventTitle(e))}</b>
-            <span class="muted small" dir="auto">${[!e.mine && e.owner_name, e.location, e.private && '🔒 ' + t('cal.privateShort')].filter(Boolean).map(esc).join(' · ')}${mapLinkHtml(e.location_url)}</span>
+            <span class="muted small" dir="auto">${[!e.mine && e.owner_name, e.location, e.private && t('cal.privateShort')].filter(Boolean).map(esc).join(' · ')}${mapLinkHtml(e.location_url)}</span>
             ${e.notes ? `<span class="small ev-notes" dir="auto">${esc(e.notes)}</span>` : ''}</div>
           <div class="ev-actions">${e.mine ? `<label class="check sm" title="${esc(t('cal.done'))}"><input type="checkbox" data-done="${e.id}" ${e.done ? 'checked' : ''}> ${t('cal.doneShort')}</label>` : ''}
             <button type="button" class="btn ghost sm" data-ev="${e.id}">${t(e.mine ? 'common.edit' : 'cal.view')}</button></div>
         </div>`).join('')
-        : `<div class="empty friendly small-empty"><span class="big" aria-hidden="true">🗓️</span><p>${t('cal.dayEmpty')}</p></div>`}`;
+        : `<div class="empty friendly small-empty"><span class="big" aria-hidden="true">${icon('cal')}</span><p>${t('cal.dayEmpty')}</p></div>`}`;
     $('daypanel').querySelector('[data-addday]').onclick = () => eventModal({ event_date: cal.day }, load);
     $('daypanel').querySelectorAll('[data-ev]').forEach(b => b.onclick = () => eventModal(events.find(e => e.id == b.dataset.ev), load));
     $('daypanel').querySelectorAll('[data-done]').forEach(c => c.onchange = async () => {

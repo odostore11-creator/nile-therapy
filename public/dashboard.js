@@ -135,7 +135,7 @@ async function overviewPage(main) {
       <section class="card ov-wide ${quiet.length ? 'quiet-card' : 'ok-strip'}"><h2 class="card-title">${t('ov.attention')}</h2><p class="muted small">${t('ov.attentionSub')}</p>
         ${quiet.length ? `<ul class="alerts">${quiet.map(({ d, days }) => `<li><span class="alert-icon" aria-hidden="true">${icon('warn')}</span><span><a href="#/doctors/${d.id}" dir="auto">${esc(d.full_name)}</a><br><span class="muted small">${t('ov.seen', { a: ago(lastSeen.get(d.id)) })} · ${days === null ? t('ov.never') : t('ov.daysAgo', { n: days })}</span></span>
           <button type="button" class="btn ghost sm" data-remind="${d.id}" data-days="${days ?? ''}">${t('remind.btn')}</button></li>`).join('')}</ul>`
-          : active.length ? `<p class="ok-line">✓ ${t('ov.allActive')}</p>` : `<p class="muted small">${t('ov.noData')}</p>`}
+          : active.length ? `<p class="ok-line">${icon('check')} ${t('ov.allActive')}</p>` : `<p class="muted small">${t('ov.noData')}</p>`}
       </section>
       <section class="card ov-wide"><h2 class="card-title">${t('ov.coming')}</h2>
         ${upcoming.length ? `<div class="table-wrap cards"><table><thead><tr><th>${t('th.date')}</th><th>${t('th.doctor')}</th><th>${t('th.patient')}</th><th>${t('th.type')}</th><th>${t('th.location')}</th></tr></thead><tbody>

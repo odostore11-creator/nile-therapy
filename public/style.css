@@ -1178,3 +1178,30 @@ tr.row-link:hover > td { background: var(--surface-2); }
 .tip-card { font-size: 13px; padding: 8px 10px; }
 .tip-card img { width: 32px; height: 32px; }
 .portal #new { scroll-margin-top: 84px; }
+
+/* Look round 4 (2026-12-03) */
+/* Date fields: the portal's own date label over the browser's field (see enhanceDates in core.js). */
+.date-wrap { position: relative; display: block; min-width: 0; }
+.date-wrap > input { width: 100%; }
+.date-face { position: absolute; inset-block: 0; left: 12px; right: 38px; /* date fields are always left-to-right, so the calendar icon is on the right */ display: flex; align-items: center; pointer-events: none; white-space: nowrap; overflow: hidden; color: var(--ink); }
+.date-wrap.empty .date-face { color: var(--muted); }
+.date-wrap:not(:focus-within) > input { color: transparent; }
+.date-wrap:focus-within .date-face { display: none; }
+label > .date-wrap { margin-top: 4px; }
+/* Schedule cards: one quiet top line (time · type dot · tick) instead of a row of pills. */
+.appt-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.appt-type { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.appt-type::before { content: ""; width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--leaf); }
+.appt-type.home::before { background: var(--coral); }
+.appt-type.online::before { background: var(--river); }
+.appt-done { margin-inline-start: auto; display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--leaf-soft); color: var(--leaf-ink); font-size: 12px; flex: none; }
+.appt.done, .appt.logged { background: var(--surface-2); border-color: var(--line); }
+.appt.done strong, .appt.logged strong { color: var(--muted); font-weight: 600; }
+.appt.done .appt-time, .appt.logged .appt-time { color: var(--muted); }
+/* Drawn icons in friendly empty states (they used to be emoji). */
+.empty.friendly .big { color: var(--river); font-size: 30px; }
+.ok-line .ic { vertical-align: -0.18em; }
+/* Weekly chart: past weeks in a mid teal that stands out on white (3.2:1); this week stays deep river. */
+.col .bar { background: #3a9e90; }
+.col .bar:hover { background: var(--river); }
+.col.current .bar { background: linear-gradient(to top, #0b4f5c, #0f7d74); }

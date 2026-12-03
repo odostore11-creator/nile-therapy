@@ -174,7 +174,7 @@ function visitRow(a, { showDate = false, queued = new Set(), canEdit = false } =
     <div class="vr-main"><b dir="auto">${esc(a.patient_name)}</b>
       <span class="muted small" dir="auto">${a.session_type ? esc(typeLabel(a.session_type)) + ' · ' : ''}${esc(a.location || '')}${mapLinkHtml(a.location_url)}</span></div>
     <div class="vr-actions">${waiting ? `<span class="status waiting">${icon('upload')} ${t('today.waiting')}</span>`
-      : planned ? `<button type="button" class="btn sm" data-done="${a.id}">✓ ${t('sched.markDone')}</button>`
+      : planned ? `<button type="button" class="btn sm" data-done="${a.id}">${icon('check')} ${t('sched.markDone')}</button>`
       : canEdit && a.session_id ? `<button type="button" class="btn ghost sm" data-editsess="${a.session_id}">${t('today.editSession')}</button>` : statusBadge(a.status)}
       <button type="button" class="btn ghost sm" data-open="${a.id}" aria-label="${esc(t('today.details'))}" title="${esc(t('today.details'))}">⋯</button></div>
   </div>`;
@@ -193,7 +193,7 @@ function nextVisitCard(now, soon, queued) {
     <div class="nv-top"><span class="nv-label">${t('next.title')}</span><span class="nv-when">${when}</span></div>
     <h2 dir="auto">${esc(a.patient_name)}</h2>
     <p class="nv-where" dir="auto">${a.session_type ? esc(typeLabel(a.session_type)) + ' · ' : ''}${esc(a.location || '')}</p>
-    <div class="nv-actions">${map}${isToday ? `<button type="button" class="btn" data-done="${a.id}">✓ ${t('sched.markDone')}</button>` : ''}
+    <div class="nv-actions">${map}${isToday ? `<button type="button" class="btn" data-done="${a.id}">${icon('check')} ${t('sched.markDone')}</button>` : ''}
       <button type="button" class="btn ghost" data-open="${a.id}">${t('today.details')}</button></div>
   </section>`;
 }
@@ -259,7 +259,7 @@ async function doctorPortal(main) {
       <p class="muted small">${t('today.closingHelp')}</p>${open.map(a => row(a, { showDate: true })).join('')}</section>` : '';
     $('todaylist').innerHTML = (savedAt ? `<p class="saved-copy small">${icon('warn')} ${t('today.savedCopy', { time: new Date(savedAt).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) })}</p>` : '')
       + (now.length ? now.map(a => row(a)).join('')
-      : `<div class="empty friendly small-empty"><span class="big" aria-hidden="true">☀️</span><p>${t('today.none')}</p></div>`);
+      : `<div class="empty friendly small-empty"><span class="big" aria-hidden="true">${icon('sun')}</span><p>${t('today.none')}</p></div>`);
     countUp($('b-today'), now.length); countUp($('b-soon'), soon.length);
     $('next').innerHTML = nextVisitCard(now, soon, queued);
     $('soon').innerHTML = soon.length ? `<h3 class="sub-title">${t('today.soon')}</h3>${soon.map(a => row(a, { showDate: true })).join('')}` : '';
@@ -274,7 +274,7 @@ async function doctorPortal(main) {
     $('count').textContent = t(allSessions ? 'portal.total' : 'today.last30', { n: sessions.length });
     $('older').hidden = allSessions;
     $('mine').innerHTML = sessions.length ? sessionRows(sessions, { showDoctor: false, editable: true })
-      : `<div class="empty friendly"><span class="big" aria-hidden="true">📝</span><p>${t('portal.empty')}</p></div>`;
+      : `<div class="empty friendly"><span class="big" aria-hidden="true">${icon('note')}</span><p>${t('portal.empty')}</p></div>`;
     main.querySelectorAll('#mine [data-edit]').forEach(b => b.onclick = () => editSessionModal(sessions.find(x => x.id == b.dataset.edit), refresh));
   };
   // Sessions first (quick), so a done visit can offer "Edit session"; visits still show if sessions fail.

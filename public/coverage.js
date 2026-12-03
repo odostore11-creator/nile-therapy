@@ -81,7 +81,7 @@ function wireAddressSearch(input, box, onPick) {
   let timer = 0, seq = 0, found = [], active = -1;
   const show = list => {
     found = list; active = -1;
-    box.innerHTML = list.map((x, i) => `<button type="button" role="option" data-pick="${i}" dir="auto">${x.icon || '📍'} ${esc(x.name)}</button>`).join('');
+    box.innerHTML = list.map((x, i) => `<button type="button" role="option" data-pick="${i}" dir="auto">${icon(x.icon || 'pin')} ${esc(x.name)}</button>`).join('');
     box.querySelectorAll('[data-pick]').forEach(b => b.onmousedown = e => { e.preventDefault(); pick(Number(b.dataset.pick)); });
   };
   const pick = i => { const x = found[i]; if (!x) return; box.innerHTML = ''; found = []; onPick(x); };
@@ -91,7 +91,7 @@ function wireAddressSearch(input, box, onPick) {
     clearTimeout(timer);
     const q = input.value.trim();
     const direct = coordsFromText(q);
-    if (direct) return show([{ ...direct, name: t('req.useCoords', { lat: direct.lat.toFixed(5), lng: direct.lng.toFixed(5) }), icon: '🎯' }]);
+    if (direct) return show([{ ...direct, name: t('req.useCoords', { lat: direct.lat.toFixed(5), lng: direct.lng.toFixed(5) }), icon: 'target' }]);
     if (q.length < 3) { box.innerHTML = ''; found = []; return; }
     box.innerHTML = `<span class="muted small searching">${t('req.searching')}</span>`;
     const mine = ++seq;
@@ -351,7 +351,7 @@ function newRequestModal(onDone) {
     map.on('click', e => setPin(e.latlng.lat, e.latlng.lng));
     wireAddressSearch(form.location, m.querySelector('[data-results]'), x => {
       setPin(x.lat, x.lng, 16);
-      if (x.icon !== '🎯') form.location.value = x.name.split(',').slice(0, 3).join(',');
+      if (x.icon !== 'target') form.location.value = x.name.split(',').slice(0, 3).join(',');
     });
     onSubmit(form, async () => {
       const b = formData(form);
@@ -466,7 +466,7 @@ async function openPatientsPage(main) {
       <div class="small">${mapLinkHtml(`https://www.google.com/maps?q=${(+r.lat).toFixed(6)},${(+r.lng).toFixed(6)}`)}</div>
       <div class="small">${r.km == null ? t('open.noArea') : Number(r.km) === 0 ? `${icon('pin')} ${t('open.inside')}` : `${icon('pin')} ${t('open.km', { km: r.km })}`}</div>
       <button type="button" class="btn block" data-take="${r.id}">${t('open.take')}</button>
-    </div>`).join('') : `<div class="card empty friendly"><span class="big" aria-hidden="true">🙌</span><p>${t('open.none')}</p></div>`;
+    </div>`).join('') : `<div class="card empty friendly"><span class="big" aria-hidden="true">${icon('check')}</span><p>${t('open.none')}</p></div>`;
   main.querySelectorAll('[data-take]').forEach(b => b.onclick = async () => {
     const r = list.find(x => x.id == b.dataset.take);
     if (!await confirmAction({ title: t('open.takeQ', { name: r.patient_name }), message: t('open.takeMsg'), confirm: t('open.take'), danger: false })) return;

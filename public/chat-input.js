@@ -12,7 +12,7 @@ const CHAT_ACCEPT = Object.keys(CHAT_TYPES_BY_EXT).map(e => '.' + e).join(',');
 const MAX_FILES_PER_MESSAGE = 5;
 
 const fileType = f => (Object.values(CHAT_TYPES_BY_EXT).includes(f.type) ? f.type : CHAT_TYPES_BY_EXT[(f.name.split('.').pop() || '').toLowerCase()] || '');
-const fileIcon = type => (type.startsWith('image/') ? '🖼️' : type === 'application/pdf' ? '📄' : '📝');
+const fileIcon = type => icon(type.startsWith('image/') ? 'image' : type === 'application/pdf' ? 'file' : 'note');
 const fmtSize = n => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
 /** Checks a picked file; returns an error message, or '' if it's fine. */
@@ -60,7 +60,7 @@ async function wireAttachments(root) {
   const imgs = [...root.querySelectorAll('img[data-path]')];
   if (!imgs.length) return;
   // If a picture can't be shown (e.g. deleted), show its name as a normal file chip instead.
-  imgs.forEach(i => { i.onerror = () => { const b = i.closest('.msg-thumb'); b.className = 'file-chip'; b.innerHTML = `<span aria-hidden="true">🖼️</span><span class="fname">${esc(b.title)}</span>`; }; });
+  imgs.forEach(i => { i.onerror = () => { const b = i.closest('.msg-thumb'); b.className = 'file-chip'; b.innerHTML = `<span aria-hidden="true">${icon('image')}</span><span class="fname">${esc(b.title)}</span>`; }; });
   const { data } = await sb.storage.from('chat-files').createSignedUrls(imgs.map(i => i.dataset.path), 3600);
   (data || []).forEach((d, i) => { if (d.signedUrl) imgs[i].src = d.signedUrl; });
 }

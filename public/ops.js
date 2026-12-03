@@ -116,7 +116,7 @@ async function inboxPage(main) {
           ${kind === 'ref' ? `<button type="button" class="btn ghost sm" data-decline>${t('ref.decline')}</button>` : `<button type="button" class="btn ghost sm" data-cancel>${t('inbox.cancel')}</button>`}</div>
       </article>`;
     };
-    box.innerHTML = !items.length ? `<div class="card empty">✓ ${t('inbox.empty')}</div>` : `
+    box.innerHTML = !items.length ? `<div class="card empty">${icon('check')} ${t('inbox.empty')}</div>` : `
       ${urgent.length ? `<h2 class="ib-h">${t('inbox.urgent', { n: urgent.length })}</h2><div class="inbox-grid">${urgent.map(card).join('')}</div>` : ''}
       ${waiting.length ? `<h2 class="ib-h muted">${t('inbox.waiting', { n: waiting.length })}</h2><p class="muted small">${t('inbox.waitingHelp')}</p><div class="inbox-grid">${waiting.map(card).join('')}</div>` : ''}`;
     let doctors = null, areas = null;
@@ -284,7 +284,7 @@ async function techErrorsPage(main) {
   let rows;
   try { rows = check(await sb.from('client_errors').select('*').order('created_at', { ascending: false }).limit(200)); } catch (x) { el.innerHTML = `<p class="error">${esc(x.message)}</p>`; return; }
   const day = rows.filter(r => Date.now() - new Date(r.created_at) < 864e5).length;
-  el.innerHTML = !rows.length ? `<div class="card empty">✓ ${t('errs.none')}</div>` : `<div class="stats small-stats">${kpi(day, t('errs.k.day'))}${kpi(rows.length, t('errs.k.shown'))}${kpi(new Set(rows.map(r => r.message)).size, t('errs.k.kinds'))}</div>
+  el.innerHTML = !rows.length ? `<div class="card empty">${icon('check')} ${t('errs.none')}</div>` : `<div class="stats small-stats">${kpi(day, t('errs.k.day'))}${kpi(rows.length, t('errs.k.shown'))}${kpi(new Set(rows.map(r => r.message)).size, t('errs.k.kinds'))}</div>
     ${rows.map(r => `<details class="card err-item"><summary><span class="err-msg" dir="ltr">${esc(r.message)}</span>
         <span class="muted small">${ago(r.created_at)} · ${esc(t('role.' + (r.role === 'admin' ? 'founder' : r.role || 'doctor')))} · <bdi dir="ltr">${esc(r.page || '#/')}</bdi>${r.app_version ? ` · v${esc(r.app_version)}` : ''}</span></summary>
       <pre dir="ltr">${esc(r.detail || '—')}</pre><p class="muted small" dir="ltr">${esc(r.ua)}</p></details>`).join('')}`;

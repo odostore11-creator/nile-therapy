@@ -178,24 +178,30 @@ function visitModal(a, onDone, doctors) {
   });
 }
 
-const statusBadge = s => `<span class="status ${s}">${s === 'done' ? '✓ ' : s === 'cancelled' ? '✕ ' : '● '}${t('sched.status.' + s)}</span>`;
+const statusBadge = s => `<span class="status ${s}">${s === 'done' ? icon('check') + ' ' : s === 'cancelled' ? icon('x') + ' ' : '● '}${t('sched.status.' + s)}</span>`;
 
 /** A session that was logged directly (not from a booked visit). Clicking it opens the session to edit. */
 function loggedCard(s, showDoctor) {
-  return `<button type="button" class="appt logged" data-logged="${s.id}">
-    <span class="appt-time">${esc(s.session_time || t('sched.anyTime'))}</span>
+  return `<button type="button" class="appt logged" data-logged="${s.id}" aria-label="${esc(`${s.session_time || ''} ${s.patient_name} · ${t('sched.status.logged')}`)}">
+    ${apptTop(s.session_time, s.session_type, 'logged')}
     <strong dir="auto">${esc(s.patient_name)}</strong>
     ${showDoctor ? `<span class="small muted" dir="auto">${esc(s.doctor_name)}</span>` : ''}
-    <span class="appt-meta">${s.session_type ? `<span class="pill ${typeClass(s.session_type)}">${esc(typeLabel(s.session_type))}</span>` : ''}<span class="status logged">✓ ${t('sched.status.logged')}</span></span>
   </button>`;
 }
 function apptCard(a, showDoctor) {
-  return `<button type="button" class="appt ${a.status}" data-appt="${a.id}">
-    <span class="appt-time">${esc(a.appt_time || t('sched.anyTime'))}</span>
+  return `<button type="button" class="appt ${a.status}" data-appt="${a.id}" aria-label="${esc(`${a.appt_time || ''} ${a.patient_name}${a.status !== 'planned' ? ' · ' + t('sched.status.' + a.status) : ''}`)}">
+    ${apptTop(a.appt_time, a.session_type, a.status)}
     <strong dir="auto">${esc(a.patient_name)}</strong>
     ${showDoctor ? `<span class="small muted" dir="auto">${esc(a.doctor_name)}</span>` : ''}
-    <span class="appt-meta">${a.session_type ? `<span class="pill ${typeClass(a.session_type)}">${esc(typeLabel(a.session_type))}</span>` : ''}${a.status !== 'planned' ? statusBadge(a.status) : ''}</span>
   </button>`;
+}
+// The card's first line: time, the session type as a coloured dot + word, and a small tick once it is done or logged.
+// (Cancelled shows as a dashed, struck-through card; booked needs no mark.)
+function apptTop(time, type, status) {
+  const done = status === 'done' || status === 'logged';
+  return `<span class="appt-top" aria-hidden="true"><span class="appt-time">${esc(time || t('sched.anyTime'))}</span>
+    ${type ? `<span class="appt-type ${typeClass(type) || 'clinic'}">${esc(typeLabel(type))}</span>` : ''}
+    ${done ? `<span class="appt-done" title="${esc(t('sched.status.' + status))}">${icon('check')}</span>` : ''}</span>`;
 }
 
 // ---------- the page ----------

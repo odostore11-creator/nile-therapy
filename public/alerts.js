@@ -44,7 +44,7 @@ function drawAlerts() {
   if (!slot) return;
   if (nv && !location.hash.startsWith('#/schedule')) {
     const v = alertState.visits;
-    slot.innerHTML = `<a class="alert-bar info" href="#/schedule" role="status"><span class="alert-ico" aria-hidden="true">📅</span>
+    slot.innerHTML = `<a class="alert-bar info" href="#/schedule" role="status"><span class="alert-ico" aria-hidden="true">${icon('cal')}</span>
       <span><b>${t('alert.newVisits', { n: nv })}</b><br><span class="small">${v.slice(0, 3).map(a => `<bdi>${esc(a.patient_name)}</bdi> · ${fmtDay(a.appt_date, { weekday: 'short', day: 'numeric', month: 'short' })}`).join(' · ')}</span></span>
       <span class="btn sm">${t('alert.newVisitsBtn')}</span></a>`;
     return;
@@ -53,7 +53,7 @@ function drawAlerts() {
   if (!n || onPage) { slot.innerHTML = ''; return; }
   const names = items.slice(0, 3).map(r => `<bdi>${esc(r.patient_name)}</bdi>`).join(' · ');
   slot.innerHTML = doctor
-    ? `<a class="alert-bar info" href="#/requests" role="status"><span class="alert-ico" aria-hidden="true">🔔</span>
+    ? `<a class="alert-bar info" href="#/requests" role="status"><span class="alert-ico" aria-hidden="true">${icon('bell')}</span>
         <span><b>${t('alert.doctor', { n })}</b><br><span class="small">${names}${items[0]?.km != null ? ` · ${t('open.km', { km: items[0].km })}` : ''}</span></span>
         <span class="btn sm">${t('alert.doctorBtn')}</span></a>`
     : `<a class="alert-bar danger" href="#/coverage" role="alert"><span class="alert-ico" aria-hidden="true">${icon('warn')}</span>

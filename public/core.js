@@ -267,7 +267,7 @@ function wireDraft(form, key, { skip = [] } = {}) {
     form.dispatchEvent(new Event('draft-restored'));
     const note = document.createElement('p');
     note.className = 'draft-note';
-    note.innerHTML = `💾 ${t('draft.restored')} <button type="button" class="link">${t('draft.discard')}</button>`;
+    note.innerHTML = `${icon('save')} ${t('draft.restored')} <button type="button" class="link">${t('draft.discard')}</button>`;
     note.querySelector('button').onclick = () => { clearDraft(key); form.reset(); note.remove(); form.dispatchEvent(new Event('draft-restored')); };
     form.prepend(note);
   }
@@ -444,6 +444,18 @@ const ICONS = {
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
   upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M5 20h14"/>',
+  check: '<path d="M5 12.5 10 17.5 19 7"/>',
+  x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  cal: '<rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-5.5 6.5-5.5s6.5 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.9.7 3 2.4 3 5.2"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>',
+  note: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
+  save: '<path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/>',
+  target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
+  spark: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   edit: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
 };
 // A table row marked .row-link opens like its edit button: click anywhere on the row (except its own links and buttons).
@@ -487,8 +499,29 @@ function linkLabels(root) {
     h.id ||= 'nt-h' + (++labelSeq); d.setAttribute('aria-labelledby', h.id);
   });
 }
+// ---------- date fields ----------
+// The browser draws date fields in its own language and order (an Arabic page showed "mm/dd/yyyy"). Each date field gets
+// a label on top that shows the date the portal's way ("3 ديسمبر 2026" / "3 Dec 2026") or "Pick a date"; while the field
+// is being typed in, the browser's own field shows again. Clicking opens the calendar. The value itself is unchanged.
+const nativeValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+function enhanceDates(root) {
+  if (!root?.querySelectorAll) return;
+  root.querySelectorAll('input[type=date]:not([data-df])').forEach(inp => {
+    inp.dataset.df = '1';
+    const wrap = document.createElement('span'); wrap.className = 'date-wrap';
+    const face = document.createElement('span'); face.className = 'date-face'; face.setAttribute('aria-hidden', 'true');
+    inp.replaceWith(wrap); wrap.append(inp, face);
+    const sync = () => { const v = nativeValue.get.call(inp); face.textContent = v ? fmtDate(v) : t('date.pick'); wrap.classList.toggle('empty', !v); };
+    // Code that sets .value directly (drafts, "today", resets) updates the label too.
+    Object.defineProperty(inp, 'value', { configurable: true, get() { return nativeValue.get.call(this); }, set(v) { nativeValue.set.call(this, v); sync(); } });
+    inp.addEventListener('input', sync); inp.addEventListener('change', sync);
+    inp.form?.addEventListener('reset', () => setTimeout(sync));
+    inp.addEventListener('click', () => { try { inp.showPicker?.(); } catch { /* not allowed here: the field still works */ } });
+    sync();
+  });
+}
 // One pass per changed parent, not one per added child (a list of 300 rows used to rescan its parent 300 times).
-new MutationObserver(list => { const roots = new Set(); for (const m of list) for (const n of m.addedNodes) if (n.nodeType === 1) roots.add(n.parentElement || n); roots.forEach(linkLabels); })
+new MutationObserver(list => { const roots = new Set(); for (const m of list) for (const n of m.addedNodes) if (n.nodeType === 1 && !n.classList?.contains('date-wrap')) roots.add(n.parentElement || n); roots.forEach(r => { linkLabels(r); enhanceDates(r); }); })
   .observe(document.body, { childList: true, subtree: true });
 
 // ---------- dialogs ----------

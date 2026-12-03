@@ -35,7 +35,7 @@ function actionCard(a) {
     k in before ? `<s>${show(k, before[k])}</s> → ` : ''}<b>${show(k, after[k])}</b></td></tr>`).join('');
   const foot = a.status === 'pending'
     ? `<div class="act-buttons"><button type="button" class="btn sm" data-act="confirm" data-id="${a.id}">${t('act.confirm')}</button><button type="button" class="btn ghost sm" data-act="reject" data-id="${a.id}">${t('common.cancel')}</button></div>`
-    : `<p class="act-status ${a.status}">${a.status === 'done' ? '✓ ' + t('act.done') : a.status === 'cancelled' ? '✕ ' + t('act.cancelled') : '⚠ ' + t('act.failed') + (a.result ? `: ${esc(trServer(a.result))}` : '')}</p>`;
+    : `<p class="act-status ${a.status}">${a.status === 'done' ? icon('check') + ' ' + t('act.done') : a.status === 'cancelled' ? icon('x') + ' ' + t('act.cancelled') : icon('warn') + ' ' + t('act.failed') + (a.result ? `: ${esc(trServer(a.result))}` : '')}</p>`;
   return `<div class="act-card ${a.status}"><div class="act-title">${t('act.' + a.kind)}${p.target_label ? ` · <span dir="auto">${esc(p.target_label)}</span>` : ''}</div>
     <table class="act-table"><tbody>${rows}</tbody></table>${foot}</div>`;
 }
@@ -70,7 +70,7 @@ async function chatPage(main) {
         <p class="composer-note muted small">${t('files.note')}</p>
       </section>
       <aside class="card memory">
-        <h3>🧠 ${t('chat.memory')}</h3>
+        <h3>${icon('spark')} ${t('chat.memory')}</h3>
         <p class="muted small">${t('chat.memory.sub')}</p>
         <div id="mem"></div>
       </aside>
