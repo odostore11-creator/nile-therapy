@@ -444,7 +444,14 @@ const ICONS = {
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
   upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M5 20h14"/>',
+  edit: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
 };
+// A table row marked .row-link opens like its edit button: click anywhere on the row (except its own links and buttons).
+document.addEventListener('click', e => {
+  const tr = e.target.closest?.('tr.row-link');
+  if (!tr || e.target.closest('a, button, input, select, textarea, label') || getSelection()?.toString()) return;
+  tr.querySelector('[data-edit]')?.click();
+});
 // A number in the home band counts up once when its page opens (not on live redraws, not for people who asked for less motion).
 function countUp(el, n) {
   if (!el) return;

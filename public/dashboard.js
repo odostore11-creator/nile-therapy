@@ -132,15 +132,11 @@ async function overviewPage(main) {
         <td class="c-edit"><button type="button" class="btn ghost sm" data-visit="${a.id}">${t('common.open')}</button></td></tr>`).join('')}</tbody></table></div>
       ${unclosed.length > 8 ? `<p class="muted small">${t('ov.more', { n: unclosed.length - 8 })}</p>` : ''}</section>` : ''}
     <div class="ov-grid">
-      <section class="card ov-wide"><h2 class="card-title">${t('ov.weekly')}</h2><p class="muted small">${t('ov.weeklySub')}</p>${columnChart(weeks, t('ov.weekly'))}</section>
-      <section class="card"><h2 class="card-title">${t('ov.attention')}</h2><p class="muted small">${t('ov.attentionSub')}</p>
+      <section class="card ov-wide ${quiet.length ? 'quiet-card' : 'ok-strip'}"><h2 class="card-title">${t('ov.attention')}</h2><p class="muted small">${t('ov.attentionSub')}</p>
         ${quiet.length ? `<ul class="alerts">${quiet.map(({ d, days }) => `<li><span class="alert-icon" aria-hidden="true">${icon('warn')}</span><span><a href="#/doctors/${d.id}" dir="auto">${esc(d.full_name)}</a><br><span class="muted small">${t('ov.seen', { a: ago(lastSeen.get(d.id)) })} · ${days === null ? t('ov.never') : t('ov.daysAgo', { n: days })}</span></span>
           <button type="button" class="btn ghost sm" data-remind="${d.id}" data-days="${days ?? ''}">${t('remind.btn')}</button></li>`).join('')}</ul>`
           : active.length ? `<p class="ok-line">✓ ${t('ov.allActive')}</p>` : `<p class="muted small">${t('ov.noData')}</p>`}
       </section>
-      <section class="card"><h2 class="card-title">${t('ov.byDoctor')}</h2><p class="muted small">${t('ov.thisMonthSub')}</p>${barList(perDoctor, t('ov.noData'))}</section>
-      <section class="card"><h2 class="card-title">${t('ov.types')}</h2><p class="muted small">${t('ov.thisMonthSub')}</p>${typeSplit(thisMonth)}
-        <h3 class="sub-title">${t('ov.areas')}</h3>${barList(topAreas(thisMonth), t('ov.noData'))}</section>
       <section class="card ov-wide"><h2 class="card-title">${t('ov.coming')}</h2>
         ${upcoming.length ? `<div class="table-wrap cards"><table><thead><tr><th>${t('th.date')}</th><th>${t('th.doctor')}</th><th>${t('th.patient')}</th><th>${t('th.type')}</th><th>${t('th.location')}</th></tr></thead><tbody>
           ${upcoming.slice(0, 12).map(a => `<tr><td class="c-date" style="white-space:nowrap">${fmtDay(a.appt_date, { weekday: 'short', day: 'numeric', month: 'short' })}<span class="muted small c-time">${esc(a.appt_time)}</span></td>
@@ -149,6 +145,10 @@ async function overviewPage(main) {
           </tbody></table></div>${upcoming.length > 12 ? `<p class="muted small">${t('ov.more', { n: upcoming.length - 12 })}</p>` : ''}`
           : `<p class="muted small">${t('ov.nothingBooked')} <a href="#/schedule">${t('ov.toSchedule')}</a></p>`}
       </section>
+      <section class="card ov-wide"><h2 class="card-title">${t('ov.weekly')}</h2><p class="muted small">${t('ov.weeklySub')}</p>${columnChart(weeks, t('ov.weekly'))}</section>
+      <section class="card"><h2 class="card-title">${t('ov.byDoctor')}</h2><p class="muted small">${t('ov.thisMonthSub')}</p>${barList(perDoctor, t('ov.noData'))}</section>
+      <section class="card"><h2 class="card-title">${t('ov.types')}</h2><p class="muted small">${t('ov.thisMonthSub')}</p>${typeSplit(thisMonth)}
+        <h3 class="sub-title">${t('ov.areas')}</h3>${barList(topAreas(thisMonth), t('ov.noData'))}</section>
     </div>`;
   main.querySelectorAll('.band .n[data-n]').forEach(el => countUp(el, +el.dataset.n));
   wireReminders(main, doctors);

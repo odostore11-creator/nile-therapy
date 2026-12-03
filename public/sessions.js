@@ -151,7 +151,7 @@ function sessionRows(list, { showDoctor = true, editable = false } = {}) {
   if (!list.length) return `<div class="empty">${t('table.empty')}</div>`;
   return `<div class="table-wrap cards"><table>
     <thead><tr><th>${t('th.date')}</th>${showDoctor ? `<th>${t('th.doctor')}</th>` : ''}<th>${t('th.patient')}</th><th>${t('th.type')}</th><th>${t('th.location')}</th><th>${t('th.min')}</th><th>${t('th.notes')}</th>${editable ? '<th></th>' : ''}</tr></thead>
-    <tbody>${list.map(s => `<tr>
+    <tbody>${list.map(s => `<tr${editable ? ' class="row-link"' : ''}>
       <td class="c-date" style="white-space:nowrap">${fmtDate(s.session_date)}<span class="muted small c-time">${esc(s.session_time)}</span></td>
       ${showDoctor ? `<td class="c-doctor"><a href="#/doctors/${s.doctor_id}" dir="auto">${esc(s.doctor_name)}</a></td>` : ''}
       <td class="c-patient" dir="auto" style="white-space:nowrap"><strong>${esc(s.patient_name)}</strong></td>
@@ -159,7 +159,7 @@ function sessionRows(list, { showDoctor = true, editable = false } = {}) {
       <td class="c-loc"><bdi>${esc(s.location)}</bdi>${mapLinkHtml(s.location_url)}</td>
       <td class="c-min" data-unit="${esc(t('th.min'))}">${esc(s.duration_min ?? '')}</td>
       <td class="c-notes small" dir="auto">${esc(s.notes)}${feeHtml(s)}</td>
-      ${editable ? `<td class="c-edit"><button class="btn ghost sm" data-edit="${s.id}">${t('common.edit')}</button></td>` : ''}
+      ${editable ? `<td class="c-edit"><button class="icon-btn" data-edit="${s.id}" aria-label="${esc(t('common.edit'))}" title="${esc(t('common.edit'))}">${icon('edit')}</button></td>` : ''}
     </tr>`).join('')}</tbody></table></div>`;
 }
 
@@ -207,6 +207,7 @@ async function doctorPortal(main) {
       <div class="stats band-3"><div class="stat"><div class="n" id="b-today">–</div><div class="l">${t('band.today')}</div></div>
         <div class="stat"><div class="n" id="b-soon">–</div><div class="l">${t('band.soon')}</div></div>
         <div class="stat"><div class="n" id="b-month">–</div><div class="l">${t('band.month')}</div></div></div>
+      <button type="button" class="btn band-cta" id="go-log">+ ${t('portal.log')}</button>
     </section>
     <div id="next"></div>
     <div id="outbox"></div>
@@ -230,6 +231,10 @@ async function doctorPortal(main) {
   drawOutbox();
   const $ = id => main.querySelector('#' + id);
   const form = $('new'); wireTypePick(form); wireDraft(form, 'log');
+  $('go-log').onclick = () => { // the main job, one tap from the top: jump to the form and start typing
+    form.scrollIntoView({ block: 'start' });
+    form.querySelector('input:not([type=hidden]), select, textarea')?.focus({ preventScroll: true });
+  };
   let allSessions = false;
 
   // The last list of visits is kept on this phone: with no signal the doctor still sees today's visits and addresses.

@@ -123,10 +123,10 @@ function shell(active, renderPage) {
       <nav class="nav-list">${navHtml}</nav>
       <div class="spacer"></div>
       ${techTeamHtml()}
-      <div class="me">
-        <div class="me-top">${avatarHtml(u, 'sm')}<span><strong dir="auto">${esc(u.full_name)}</strong><span class="muted" dir="auto">${esc(u.title || t(u.role === 'admin' ? 'role.founder' : 'role.doctor'))}</span></span></div>
-        <div class="row"><button id="pw">${t('me.password')}</button><button id="out">${t('me.logout')}</button>${langButton()}<button id="install" hidden>${t('install.btn')}</button></div>
-      </div>
+      <details class="me">
+        <summary class="me-top">${avatarHtml(u, 'sm')}<span><strong dir="auto">${esc(u.full_name)}</strong><span class="muted" dir="auto">${esc(u.title || t(u.role === 'admin' ? 'role.founder' : 'role.doctor'))}</span></span><span class="chev" aria-hidden="true"></span></summary>
+        <div class="me-menu">${langButton()}<button type="button" id="install" hidden>${t('install.btn')}</button><button type="button" id="pw">${t('me.password')}</button><button type="button" id="out">${t('me.logout')}</button></div>
+      </details>
       </div>
     </aside>
     <main class="main"><div id="alerts"></div><div id="tip"></div><div id="main"></div></main>
@@ -135,7 +135,7 @@ function shell(active, renderPage) {
   const side = $app.querySelector('.side'), menuBtn = document.getElementById('menu');
   $app.querySelectorAll('.nav-group').forEach(g => g.addEventListener('toggle', () => { try { localStorage.setItem('nt_navg_' + g.dataset.g, g.open ? '1' : '0'); } catch { /* fine */ } }));
   menuBtn.onclick = () => { const open = side.classList.toggle('open'); menuBtn.setAttribute('aria-expanded', open); menuBtn.textContent = open ? '✕' : '☰'; };
-  showInstallTip();
+  showInstallTip(active);
   document.getElementById('tech-note')?.addEventListener('click', techNotesModal);
   $app.querySelector('.tech-team')?.addEventListener('toggle', e => { try { localStorage.setItem('nt_tech_open', e.target.open ? '1' : '0'); } catch { /* fine */ } });
   startAlerts(); // keeps checking every minute; redraws the alert/badge right away on each page
@@ -205,12 +205,20 @@ function wireInstall() {
     installPrompt = null; b.hidden = true;
   };
 }
-function showInstallTip() {
+// The "add to home screen" tip: only on the home page, once a day, on at most 3 days, and never again after ×.
+function showInstallTip(active) {
   const slot = document.getElementById('tip');
-  let dismissed = false;
-  try { dismissed = localStorage.getItem('nt_install_tip') === 'no'; } catch { /* storage blocked */ }
+  if (!slot || !['log', 'overview'].includes(active)) return;
+  let dismissed = false, shown = [];
+  try { dismissed = localStorage.getItem('nt_install_tip') === 'no'; shown = JSON.parse(localStorage.getItem('nt_install_tip_days') || '[]'); } catch { /* storage blocked */ }
   const phone = /iphone|ipad|ipod|android/i.test(navigator.userAgent);
-  if (!slot || dismissed || !phone || isInstalled()) return;
+  if (dismissed || !phone || isInstalled()) return;
+  const day = today();
+  if (!state.tipShownThisLoad) { // first home page since the portal opened: is today one of the (at most 3) tip days?
+    if (shown.includes(day) || shown.length >= 3) return;
+    try { localStorage.setItem('nt_install_tip_days', JSON.stringify([...shown, day])); } catch { /* fine */ }
+    state.tipShownThisLoad = true;
+  }
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
   slot.innerHTML = `<div class="tip-card"><img src="icon-192.png" alt="" width="40" height="40">
     <p><b>${t('install.title')}</b><br>${t(ios ? 'install.ios' : 'install.android')}</p>
