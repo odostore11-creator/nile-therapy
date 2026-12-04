@@ -181,9 +181,9 @@ async function errorSpike(s: Settings) {
 const SITE = 'https://www.niletherapy.org';
 const CONTACT = { email: 'niletherapy.egy@gmail.com', wa: '201022478412', phone: '+20 102 247 8412' };
 const SERVICE_FULL: Record<string, { ar: string; en: string; price: number }> = {
-  'home-assessment': { ar: 'كشف منزلي وجلسة أولى', en: 'Home assessment & first session', price: 800 },
-  orthopedic: { ar: 'علاج طبيعي للعظام وما بعد الجراحة', en: 'Orthopedic & post-surgery physiotherapy', price: 500 },
-  neuro: { ar: 'تأهيل المخ والأعصاب والحبل الشوكي', en: 'Neurological & spinal cord rehabilitation', price: 500 },
+  'home-assessment': { ar: 'كشف منزلي وجلسة أولى', en: 'Home assessment & first session', price: 1200 },
+  orthopedic: { ar: 'علاج طبيعي للعظام وما بعد الجراحة', en: 'Orthopedic & post-surgery physiotherapy', price: 800 },
+  neuro: { ar: 'تأهيل المخ والأعصاب والحبل الشوكي', en: 'Neurological & spinal cord rehabilitation', price: 800 },
 };
 const GOV_AR: Record<string, string> = { Cairo: 'القاهرة', Giza: 'الجيزة', Alexandria: 'الإسكندرية', Qalyubia: 'القليوبية', Sharqia: 'الشرقية',
   Dakahlia: 'الدقهلية', Gharbia: 'الغربية', Monufia: 'المنوفية', Beheira: 'البحيرة', 'Kafr El Sheikh': 'كفر الشيخ', Damietta: 'دمياط', 'Port Said': 'بورسعيد',
@@ -193,7 +193,9 @@ const MONO = "ui-monospace,SFMono-Regular,Menlo,Consolas,'Courier New',monospace
 const PATIENT_EMAILS_PER_DAY = 2; // per address: a typo'd or someone else's email can't be flooded
 
 function patientLayout(ar: boolean, r: Record<string, any>) {
-  const svc = SERVICE_FULL[r.service];
+  // Every website booking starts with the home assessment (1200); the case type the patient picked is shown next to it.
+  const base = SERVICE_FULL['home-assessment'], kind = r.service && r.service !== 'home-assessment' ? SERVICE_FULL[r.service] : null;
+  const svc = { ar: base.ar + (kind ? ` (${kind.ar})` : ''), en: base.en + (kind ? ` (${kind.en})` : ''), price: base.price };
   const day = r.preferred_date ? new Date(r.preferred_date + 'T12:00:00Z').toLocaleDateString(ar ? 'ar-EG-u-nu-latn' : 'en-GB',
     { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }) : '';
   const slot = (SLOT[r.preferred_slot] ?? SLOT.any)[ar ? 0 : 1];

@@ -20,7 +20,8 @@ const sb = supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, {
   global: { fetch: timedFetch },
 });
 const MODELS = ['claude-sonnet-5-5', 'claude-opus-5-5'];
-const SESSION_TYPES = ['Home visit', 'Clinic', 'Online']; // stored in English, shown translated
+// Every session is a home visit (decided 2026-12-04). Old rows may still say Clinic/Online, so the labels stay translatable.
+const SESSION_TYPES = ['Home visit']; // stored in English, shown translated
 const state = { user: null, ai: { default: 'claude-sonnet-5-5', connected: null }, sessionsView: 'grouped' };
 
 // ---------- helpers ----------

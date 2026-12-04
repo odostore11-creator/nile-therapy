@@ -11,10 +11,7 @@ function sessionFormHtml(s = {}, { doctors, future = false, fees = false } = {})
   return `
     ${doctors ? `<div class="field"><label>${t('form.doctor')}</label><select name="doctor_id" required><option value="">${t('form.choose')}</option>${doctors.filter(d => d.active).map(d => `<option value="${d.id}" ${s.doctor_id === d.id ? 'selected' : ''}>${esc(whoLabel(d))}</option>`).join('')}</select></div>` : ''}
     ${patientFieldHtml(s)}
-    <div class="field"><label>${t('form.type')}</label>
-      <input type="hidden" name="session_type" value="${esc(type)}">
-      <div class="type-pick">${SESSION_TYPES.map(v => `<button type="button" data-type="${v}" class="${v === type ? 'on' : ''}" aria-pressed="${v === type}">${typeLabel(v)}</button>`).join('')}</div>
-    </div>
+    <input type="hidden" name="session_type" value="Home visit">
     <div class="field"><label>${t('form.where')}</label><input name="location" dir="auto" required value="${esc(s.location)}" placeholder="${esc(t('form.where.ph'))}"></div>
     <div class="field map-link-field"><label>${t('form.mapLink')} <span class="muted map-link-opt">${t(state.user?.role === 'doctor' && type !== 'Online' ? 'form.mapLink.req' : 'form.optional')}</span></label>
       <div class="search-row"><input name="location_url" type="url" dir="ltr" inputmode="url" autocomplete="off" value="${esc(s.location_url)}" placeholder="https://maps.app.goo.gl/…">

@@ -329,10 +329,9 @@ function newRequestModal(onDone) {
       <div class="grid3">
         <div class="field"><label>${t('form.date')}</label><input name="preferred_date" type="date" required value="${today()}" min="${today()}"></div>
         <div class="field"><label>${t('form.time')}</label><input name="preferred_time" type="time"></div>
-        <div class="field"><label>${t('form.minutes')}</label><input name="duration_min" type="number" min="0" max="600" step="5" value="45"></div>
+        <div class="field"><label>${t('form.minutes')}</label><input name="duration_min" type="number" min="0" max="600" step="5" value="90"></div>
       </div>
-      <div class="field"><label>${t('form.type')}</label><input type="hidden" name="session_type" value="Home visit">
-        <div class="type-pick">${SESSION_TYPES.map(v => `<button type="button" data-type="${v}" class="${v === 'Home visit' ? 'on' : ''}">${typeLabel(v)}</button>`).join('')}</div></div>
+      <input type="hidden" name="session_type" value="Home visit">
       <div class="field"><label>${t('form.notes')} <span class="muted">${t('form.optional')}</span></label><textarea name="notes" dir="auto"></textarea></div>
       <div class="error" role="alert"></div>
       <div class="actions"><button type="button" class="btn ghost" data-close>${t('common.cancel')}</button><button class="btn">${t('req.submit')}</button></div>

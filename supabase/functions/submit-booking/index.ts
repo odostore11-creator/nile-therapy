@@ -8,7 +8,10 @@ import { admin, HttpError, serve, str } from '../_shared/common.ts';
 const GOVERNORATES = ['Cairo', 'Giza', 'Alexandria', 'Qalyubia', 'Sharqia', 'Dakahlia', 'Gharbia', 'Monufia', 'Beheira', 'Kafr El Sheikh', 'Damietta',
   'Port Said', 'Ismailia', 'Suez', 'Fayoum', 'Beni Suef', 'Minya', 'Assiut', 'Sohag', 'Qena', 'Luxor', 'Aswan', 'Red Sea', 'New Valley', 'Matrouh',
   'North Sinai', 'South Sinai'];
-const SERVICES: Record<string, number> = { '': 45, 'home-assessment': 120, orthopedic: 60, neuro: 120, other: 45 };
+// Every website booking is the first visit: home assessment + first session, about 90 minutes (2026-12-04). The key is the case type.
+const SERVICES: Record<string, number> = { '': 90, 'home-assessment': 90, orthopedic: 90, neuro: 90, other: 90 };
+// "Book with this doctor" on a founder's profile page. These requests go to the founders (not auto-assigned by area).
+const FOUNDER_NAMES: Record<string, string> = { mostafa: 'Dr. Mostafa Ismail', abdelrahman: 'Dr. Abdelrahman Sameh', ahmed: 'Dr. Ahmed Nader' };
 const SLOTS = ['any', 'morning', 'afternoon', 'evening'];
 const PER_IP_PER_HOUR = 5;
 const PHONE_PER_DAY = 3;
@@ -108,6 +111,7 @@ serve(async (req, body) => {
   const complaint = str(body.complaint, 1000);
   const link = str(body.map_link, 500);
   const email = str(body.email, 254).toLowerCase(); // optional: the patient gets a booking summary (notify-email)
+  const wantedDoctor = FOUNDER_NAMES[str(body.doctor, 20)] ?? '';
   if (name.length < 2) throw new HttpError(400, m.name);
   if (!phone) throw new HttpError(400, m.phone);
   if (!GOVERNORATES.includes(governorate)) throw new HttpError(400, m.gov);
@@ -152,8 +156,9 @@ serve(async (req, body) => {
     if (c) { [lat, lng] = c; fromText = true; }
   }
   const hasPin = Number.isFinite(lat) && Number.isFinite(lng);
-  const notes = [complaint && `Complaint: ${complaint}`, link && `Map: ${link}`, fromText && 'Location estimated from the typed address (area level): confirm the exact place by phone', burst ? 'Arrived during an unusual burst of website bookings: check it is real' : '', 'Booked on the website'].filter(Boolean).join(' · ').slice(0, 2000);
-  const autoRoute = hasPin && !burst; // without a pin the request goes to the founders instead of being auto-assigned
+  const notes = [wantedDoctor && `Patient asked for ${wantedDoctor}`, complaint && `Complaint: ${complaint}`, link && `Map: ${link}`, fromText && 'Location estimated from the typed address (area level): confirm the exact place by phone', burst ? 'Arrived during an unusual burst of website bookings: check it is real' : '', 'Booked on the website'].filter(Boolean).join(' · ').slice(0, 2000);
+  // Without a pin, or when the patient picked a doctor, the request goes to the founders instead of being auto-assigned.
+  const autoRoute = hasPin && !burst && !wantedDoctor;
   const { data, error } = await admin.rpc('create_patient_request', { p: {
     patient_name: name, phone, address, governorate, lat: autoRoute ? lat : '', lng: autoRoute ? lng : '', preferred_date: date < today ? today : date,
     preferred_slot: slot, service, session_type: 'Home visit', duration_min: SERVICES[service], condition: complaint.slice(0, 500), notes,
