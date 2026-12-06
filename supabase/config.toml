@@ -6,3 +6,6 @@ verify_jwt = false
 
 [functions.ai-chat]
 verify_jwt = false
+
+[functions.send-push]
+verify_jwt = false

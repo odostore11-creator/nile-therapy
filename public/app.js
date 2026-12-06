@@ -19,13 +19,14 @@ async function boot() {
 
 function render() {
   document.querySelectorAll('.modal-bg').forEach(m => m.remove());
-  if (!state.user) { stopAlerts(); stopLive(); stopNotifs(); return renderLogin(); }
+  if (!state.user) { stopAlerts(); stopLive(); stopNotifs(); stopMessages(); return renderLogin(); }
   const [page, arg] = route();
   if (state.user.role === 'tech') { stopAlerts(); return techShell(); } // technical team: its own small page
   if (state.user.role === 'partner') { stopAlerts(); return partnerShell(); } // referring doctors/hospitals
   if (state.user.role === 'doctor') {
     if (page === 'schedule') return shell('schedule', schedulePage);
     if (page === 'requests') return shell('requests', openPatientsPage);
+    if (page === 'messages') return shell('messages', el => messagesPage(el, arg));
     return shell('log', doctorPortal);
   }
   if (page === 'coverage') return shell('coverage', coveragePage);
@@ -43,6 +44,7 @@ function render() {
   if (page === 'money') return shell('money', moneyPage);
   if (page === 'referrals') return shell('referrals', referralsPage);
   if (page === 'chat') return shell('chat', chatPage);
+  if (page === 'messages') return shell('messages', el => messagesPage(el, arg));
   return shell('overview', overviewPage);
 }
 
@@ -99,12 +101,12 @@ function shell(active, renderPage) {
   // always open; other groups remember open/closed on this device). Doctors keep a short flat list.
   const I = (k, label, ic) => [k, label, ic];
   const groups = u.role === 'admin'
-    ? [{ items: [I('overview', t('nav.overview'), icons.overview), I('inbox', t('nav.inbox'), icons.inbox)] },
+    ? [{ items: [I('overview', t('nav.overview'), icons.overview), I('inbox', t('nav.inbox'), icons.inbox), I('messages', t('nav.messages'), icons.messages)] },
        { key: 'work', label: t('navg.work'), icon: icons.sessions, items: [I('sessions', t('nav.sessions'), icons.sessions), I('schedule', t('nav.schedule'), icons.schedule), I('calendar', t('nav.calendar'), icons.calendar)] },
        { key: 'team', label: t('navg.team'), icon: icons.doctors, items: [I('doctors', t('nav.doctors'), icons.doctors), I('activity', t('nav.activity'), icons.activity), I('patients', t('nav.patients'), icons.patients), I('referrals', t('nav.referrals'), icons.inbox), I('partners', t('nav.partners'), icons.partners), I('coverage', t('nav.coverage'), icons.map)] },
        { key: 'records', label: t('navg.records'), icon: icons.report, items: [I('report', t('nav.report'), icons.report), I('money', t('nav.money'), icons.money), I('history', t('nav.history'), icons.history)] },
        { items: [I('chat', t('nav.chat'), icons.chat)] }]
-    : [{ items: [I('log', t('nav.today'), icons.today), I('schedule', t('nav.mySchedule'), icons.schedule), I('requests', t('nav.openPatients'), icons.map)] }];
+    : [{ items: [I('log', t('nav.today'), icons.today), I('schedule', t('nav.mySchedule'), icons.schedule), I('requests', t('nav.openPatients'), icons.map), I('messages', t('nav.messages'), icons.messages)] }];
   const nav = groups.flatMap(g => g.items);
   const navLink = ([k, label, ic]) => `<a class="nav ${active === k ? 'on' : ''}" href="#/${k}" ${active === k ? 'aria-current="page"' : ''}>${ic}<span>${label}</span></a>`;
   const groupOpen = g => g.items.some(i => i[0] === active) || (() => { try { return localStorage.getItem('nt_navg_' + g.key) === '1'; } catch { return false; } })();
@@ -137,7 +139,7 @@ function shell(active, renderPage) {
   $app.querySelectorAll('.nav-group').forEach(g => g.addEventListener('toggle', () => { try { localStorage.setItem('nt_navg_' + g.dataset.g, g.open ? '1' : '0'); } catch { /* fine */ } }));
   menuBtn.onclick = () => { const open = side.classList.toggle('open'); menuBtn.setAttribute('aria-expanded', open); menuBtn.textContent = open ? '✕' : '☰'; };
   showInstallTip(active);
-  wireBell();
+  wireBell(); startMessages();
   document.getElementById('tech-note')?.addEventListener('click', techNotesModal);
   $app.querySelector('.tech-team')?.addEventListener('toggle', e => { try { localStorage.setItem('nt_tech_open', e.target.open ? '1' : '0'); } catch { /* fine */ } });
   startAlerts(); // keeps checking every minute; redraws the alert/badge right away on each page
@@ -149,7 +151,7 @@ function shell(active, renderPage) {
   document.getElementById('out').onclick = async () => {
     if (!await confirmAction({ title: t('confirm.logout'), confirm: t('me.logout') })) return;
     try { localStorage.removeItem(meKey(u.id)); localStorage.removeItem(`nt_visits_${u.id}`); } catch { /* fine */ } // the offline copies go too
-    state.user = null; location.hash = ''; await sb.auth.signOut({ scope: 'local' }); render(); // only this device
+    await pushForget(); state.user = null; location.hash = ''; await sb.auth.signOut({ scope: 'local' }); render(); // only this device
   };
   document.getElementById('pw').onclick = u.role === 'doctor' ? askForPasswordModal : passwordModal;
   const pageEl = document.getElementById('main');

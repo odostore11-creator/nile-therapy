@@ -97,7 +97,7 @@ function techShell() {
   document.getElementById('pw').onclick = passwordModal;
   document.getElementById('out').onclick = async () => {
     if (!await confirmAction({ title: t('confirm.logout'), confirm: t('me.logout') })) return;
-    state.user = null; location.hash = ''; await sb.auth.signOut({ scope: 'local' }); render();
+    await pushForget(); state.user = null; location.hash = ''; await sb.auth.signOut({ scope: 'local' }); render();
   };
   const main = document.getElementById('main');
   const draw = { partners: partnersPage, doctors: techDoctorsPage, errors: techErrorsPage, usage: techUsagePage, commission: techCommissionPage, emails: techEmailsPage }[techTab()] || techNotesPage;

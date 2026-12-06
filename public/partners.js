@@ -85,7 +85,7 @@ function partnerShell() {
   document.getElementById('pw').onclick = passwordModal;
   document.getElementById('out').onclick = async () => {
     if (!await confirmAction({ title: t('confirm.logout'), confirm: t('me.logout') })) return;
-    state.user = null; location.hash = ''; await sb.auth.signOut({ scope: 'local' }); render();
+    await pushForget(); state.user = null; location.hash = ''; await sb.auth.signOut({ scope: 'local' }); render();
   };
   const main = document.getElementById('main');
   const draw = { send: partnerSendPage, mine: partnerReportPage, profile: partnerProfilePage }[tab];
