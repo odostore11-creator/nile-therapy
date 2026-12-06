@@ -10,7 +10,7 @@ const MSG_MAX = 2000;
 // ---------- live connection + unread badge (runs on every founder/doctor page) ----------
 function startMessages() {
   const u = state.user;
-  if (!u || !['admin', 'doctor'].includes(u.role)) return;
+  if (!u || !['admin', 'doctor', 'tech', 'partner'].includes(u.role)) return;
   drawMsgBadge();
   if (msg.uid === u.id) return;
   stopMessages();
@@ -31,8 +31,8 @@ async function refreshMsgUnread() {
   if (!error) { msg.unread = count || 0; drawMsgBadge(); }
 }
 function drawMsgBadge() {
-  document.querySelectorAll('.nav[href="#/messages"] .nav-badge, .tab[href="#/messages"] .nav-badge').forEach(b => b.remove());
-  if (msg.unread) document.querySelectorAll('.nav[href="#/messages"], .tab[href="#/messages"]')
+  document.querySelectorAll('.nav[href="#/messages"] .nav-badge, .tab[href="#/messages"] .nav-badge, .p-tabs a[href="#/messages"] .nav-badge').forEach(b => b.remove());
+  if (msg.unread) document.querySelectorAll('.nav[href="#/messages"], .tab[href="#/messages"], .p-tabs a[href="#/messages"]')
     .forEach(a => a.insertAdjacentHTML('beforeend', `<span class="nav-badge red">${msg.unread > 99 ? '99+' : msg.unread}</span>`));
 }
 const inThreadWith = id => msg.withId === id && document.getElementById('msg-thread') && document.visibilityState === 'visible';
@@ -58,7 +58,7 @@ async function messagesPage(el, withId) {
   msg.withId = withId || null;
   el.innerHTML = `<div class="msg-wrap ${withId ? 'has-thread' : ''}">
     <aside class="msg-side" aria-label="${esc(t('msg.title'))}">
-      <div class="msg-side-head"><h1>${t('msg.title')}</h1><p class="muted">${t(isFounder() ? 'msg.introF' : 'msg.introD')}</p></div>
+      <div class="msg-side-head"><h1>${t('msg.title')}</h1><p class="muted">${t({ admin: 'msg.introF', tech: 'msg.introT', partner: 'msg.introP' }[state.user.role] || 'msg.introD')}</p></div>
       <div class="msg-search"><input type="search" id="msg-q" placeholder="${esc(t('msg.search'))}" aria-label="${esc(t('msg.search'))}" autocomplete="off"></div>
       <ul class="msg-contacts" id="msg-contacts"><li>${skeleton('cards', 3)}</li></ul>
     </aside>
@@ -86,7 +86,7 @@ function bumpContact(id, m, unread) {
   msg.contacts.sort((a, b) => (b.last_at || '').localeCompare(a.last_at || ''));
   drawContacts();
 }
-const roleLine = c => c.role === 'admin' ? t('role.founder') : (c.title || t('role.doctor'));
+const roleLine = c => c.role === 'admin' ? t('role.founder') : c.role === 'tech' ? t('role.tech') : c.role === 'partner' ? t('role.partner') : (c.title || t('role.doctor'));
 function shortWhen(iso) {
   if (!iso) return '';
   const d = new Date(iso), now = new Date(), loc = LANG === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB';

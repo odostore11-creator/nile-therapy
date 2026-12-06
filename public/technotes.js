@@ -83,24 +83,24 @@ async function techDoctorsPage(main) {
 }
 
 // ---------- technical team: its own small page ----------
-const techTab = () => (['partners', 'doctors', 'errors', 'usage', 'commission', 'emails'].includes(route()[0]) ? route()[0] : '');
+const techTab = () => (['messages', 'partners', 'doctors', 'errors', 'usage', 'commission', 'emails'].includes(route()[0]) ? route()[0] : '');
 function techShell() {
   $app.innerHTML = `<div class="tech-shell">
     <header class="tech-bar">
       <div class="brand"><span class="brand-mark"><img src="logo-mark.png" alt="" width="34" height="34"></span><span><b>Nile Therapy</b><small>${t('notes.techArea')}</small></span></div>
       <div class="row">${bellHtml()}${langButton()}<button type="button" class="btn ghost" id="pw">${t('me.password')}</button><button type="button" class="btn ghost" id="out">${t('me.logout')}</button></div>
     </header>
-    <nav class="p-tabs" aria-label="${esc(t('nav.menu'))}">${[['', t('notes.techTitle')], ['partners', t('nav.partners')], ['doctors', t('tabs.doctorLogins')], ['errors', t('tabs.errors')], ['usage', t('tabs.usage')], ['commission', t('tabs.commission')], ['emails', t('tabs.emails')]].map(([k, l]) => `<a href="#/${k}" class="${k === techTab() ? 'on' : ''}" ${k === techTab() ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>
+    <nav class="p-tabs" aria-label="${esc(t('nav.menu'))}">${[['', t('notes.techTitle')], ['messages', t('nav.messages')], ['partners', t('nav.partners')], ['doctors', t('tabs.doctorLogins')], ['errors', t('tabs.errors')], ['usage', t('tabs.usage')], ['commission', t('tabs.commission')], ['emails', t('tabs.emails')]].map(([k, l]) => `<a href="#/${k}" class="${k === techTab() ? 'on' : ''}" ${k === techTab() ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>
     <main class="tech-main" id="main"></main>
   </div>`;
-  wireLangButtons(); wireBell();
+  wireLangButtons(); wireBell(); startMessages();
   document.getElementById('pw').onclick = passwordModal;
   document.getElementById('out').onclick = async () => {
     if (!await confirmAction({ title: t('confirm.logout'), confirm: t('me.logout') })) return;
     await pushForget(); state.user = null; location.hash = ''; await sb.auth.signOut({ scope: 'local' }); render();
   };
   const main = document.getElementById('main');
-  const draw = { partners: partnersPage, doctors: techDoctorsPage, errors: techErrorsPage, usage: techUsagePage, commission: techCommissionPage, emails: techEmailsPage }[techTab()] || techNotesPage;
+  const draw = { messages: el => messagesPage(el, route()[1]), partners: partnersPage, doctors: techDoctorsPage, errors: techErrorsPage, usage: techUsagePage, commission: techCommissionPage, emails: techEmailsPage }[techTab()] || techNotesPage;
   setLivePage('tech-' + (techTab() || 'notes'), draw, main);
   trackVisit('tech-' + (techTab() || 'notes'));
   startLive();

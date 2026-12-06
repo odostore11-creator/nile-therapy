@@ -1404,3 +1404,7 @@ label > .date-wrap { margin-top: 4px; }
 @media (max-width: 640px) { .push-invite { inset-inline: 12px; width: auto; bottom: 16px; } body:has(.doc-shell) .push-invite { bottom: 86px; } }
 @media (prefers-reduced-motion: reduce) { .push-invite { animation: none; } }
 @media print { .push-invite { display: none; } }
+/* Messages inside the tech / partner pages (header + tabs above) */
+.tech-main .msg-wrap { height: calc(100dvh - 190px); }
+.p-tabs a .nav-badge { margin-inline-start: 6px; vertical-align: 1px; }
+@media (max-width: 820px) { .tech-main:has(.msg-wrap) { padding: 0; } .tech-main .msg-wrap { height: calc(100dvh - 150px); } }
