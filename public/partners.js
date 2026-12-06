@@ -76,12 +76,12 @@ function partnerShell() {
   $app.innerHTML = `<div class="tech-shell partner-shell">
     <header class="tech-bar">
       <div class="brand"><span class="brand-mark"><img src="logo-mark.png" alt="" width="34" height="34"></span><span><b>Nile Therapy</b><small dir="auto">${esc(state.user.full_name)} · ${t('role.partner')}</small></span></div>
-      <div class="row">${langButton()}<button type="button" class="btn ghost" id="pw">${t('me.password')}</button><button type="button" class="btn ghost" id="out">${t('me.logout')}</button></div>
+      <div class="row">${bellHtml()}${langButton()}<button type="button" class="btn ghost" id="pw">${t('me.password')}</button><button type="button" class="btn ghost" id="out">${t('me.logout')}</button></div>
     </header>
     <nav class="p-tabs" aria-label="${esc(t('nav.menu'))}">${['send', 'mine', 'profile'].map(k => `<a href="#/${k}" class="${k === tab ? 'on' : ''}" ${k === tab ? 'aria-current="page"' : ''}>${t('ref.tab.' + k)}</a>`).join('')}</nav>
     <main class="tech-main" id="main"></main>
   </div>`;
-  wireLangButtons();
+  wireLangButtons(); wireBell();
   document.getElementById('pw').onclick = passwordModal;
   document.getElementById('out').onclick = async () => {
     if (!await confirmAction({ title: t('confirm.logout'), confirm: t('me.logout') })) return;

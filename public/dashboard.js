@@ -176,7 +176,19 @@ function waNumber(phone) {
   else if (/^0\d{10}$/.test(d)) d = '20' + d.slice(1); // Egyptian mobile 01xxxxxxxxx -> 201xxxxxxxxx
   return /^\d{8,15}$/.test(d) ? d : null;
 }
-function remindDoctor(d, days) {
+// Remind = a notification in the doctor's portal (bell + pop-up). WhatsApp stays available on the doctor's page.
+async function remindDoctor(d, days, btn) {
+  if (!d) return;
+  if (btn) btn.disabled = true;
+  try {
+    const { data, error } = await sb.rpc('remind_doctor', { p_doctor: d.id, p_days: days ?? null });
+    if (error) throw error;
+    toast(data ? t('remind.sent', { name: d.full_name }) : t('remind.already'));
+    if (btn) { btn.innerHTML = `${icon('check')} ${esc(t('remind.done'))}`; btn.classList.add('sent'); return; }
+  } catch (err) { toast(friendly(err)); }
+  if (btn) btn.disabled = false;
+}
+function remindWhatsApp(d, days) {
   const name = String(d.full_name || '').replace(/^(Dr\.?|د\.)\s*/i, '').split(' ')[0];
   const text = days === null || days === '' ? t('remind.never', { name }) : t('remind.days', { name, n: days });
   const num = waNumber(d.phone);
@@ -186,7 +198,7 @@ function remindDoctor(d, days) {
 }
 function wireReminders(root, doctors) {
   root.querySelectorAll('[data-remind]').forEach(b => b.onclick = () =>
-    remindDoctor(doctors.find(d => d.id === b.dataset.remind), b.dataset.days === '' ? null : Number(b.dataset.days)));
+    remindDoctor(doctors.find(d => d.id === b.dataset.remind), b.dataset.days === '' ? null : Number(b.dataset.days), b));
 }
 
 // ---------- Monthly report ----------

@@ -1205,3 +1205,67 @@ label > .date-wrap { margin-top: 4px; }
 .col .bar { background: #3a9e90; }
 .col .bar:hover { background: var(--river); }
 .col.current .bar { background: linear-gradient(to top, #0b4f5c, #0f7d74); }
+
+/* ---------- Notifications (2026-12-06, notify.js) ---------- */
+@media (min-width: 761px) {
+  .side-top { display: flex; align-items: center; gap: 8px; padding: 0 0 22px; }
+  .side-top .brand { flex: 1; padding-bottom: 0; min-width: 0; }
+}
+.bell-wrap { position: relative; display: inline-flex; flex: none; }
+.bell { position: relative; display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 12px; background: rgba(255, 255, 255, .1); color: #fff; font-size: 20px; cursor: pointer; transition: background .15s; }
+.bell:hover, .bell[aria-expanded="true"] { background: rgba(255, 255, 255, .2); }
+.bell:focus-visible { outline: 2px solid var(--water); outline-offset: 2px; }
+.bell-n { position: absolute; top: -4px; inset-inline-end: -4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: var(--coral); color: #fff; font-size: 11px; font-weight: 700; line-height: 20px; text-align: center; box-shadow: 0 0 0 2px var(--brand-ink); font-family: Outfit, system-ui, sans-serif; }
+@media (max-width: 760px) { .bell { width: 44px; height: 44px; } }
+
+.notif-panel { position: fixed; z-index: 1100; width: min(380px, calc(100vw - 16px)); max-height: min(70vh, 560px); display: flex; flex-direction: column; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 18px 48px rgba(11, 79, 92, .22), 0 2px 6px rgba(11, 79, 92, .08); overflow: hidden; font-size: 14px; font-weight: 400; text-align: start; }
+.notif-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 16px 10px; border-bottom: 1px solid var(--line-soft); }
+.notif-head b { font-size: 16px; color: var(--brand-ink); }
+.notif-head .link { background: none; border: 0; padding: 4px 0; color: var(--brand); font-weight: 600; cursor: pointer; font-size: 13px; }
+.notif-list { list-style: none; margin: 0; padding: 6px; overflow-y: auto; }
+.notif { display: flex; gap: 12px; align-items: flex-start; padding: 10px; border-radius: 12px; cursor: pointer; position: relative; }
+.notif:hover, .notif:focus-visible { background: var(--surface-2); outline: none; }
+.notif.unread { background: var(--water-soft); }
+.notif.unread::after { content: ""; position: absolute; top: 16px; inset-inline-end: 12px; width: 8px; height: 8px; border-radius: 50%; background: var(--brand); }
+.notif-ic { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--surface-2); color: var(--brand); font-size: 17px; }
+.notif-ic.k-remind { background: var(--coral-soft); color: var(--coral-ink); }
+.notif-ic.k-visit { background: var(--leaf-soft); color: var(--leaf-ink); }
+.notif-ic.k-note { background: #e6eef0; color: var(--roof); }
+.notif-ic.k-booking, .notif-ic.k-referral { background: var(--water-soft); color: var(--brand-ink); }
+.notif.unread .notif-ic { background: var(--surface); }
+.notif-txt { display: grid; gap: 2px; min-width: 0; padding-inline-end: 14px; }
+.notif-txt b { font-weight: 600; line-height: 1.35; }
+.notif-body { color: var(--muted); font-size: 13px; line-height: 1.4; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.notif-when { color: var(--muted); font-size: 12px; }
+.notif-empty { display: grid; justify-items: center; gap: 6px; padding: 34px 20px; color: var(--muted); text-align: center; }
+.notif-empty .ic { font-size: 28px; color: var(--water); }
+.notif-empty p { margin: 0; }
+
+/* Pop-up cards for new notifications: bottom corner on computers, above the doctor tab bar on phones. */
+.notif-pops { position: fixed; z-index: 1150; bottom: 20px; inset-inline-end: 20px; display: grid; gap: 10px; width: min(360px, calc(100vw - 24px)); }
+.notif-pop { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 16px 40px rgba(11, 79, 92, .22); overflow: hidden; }
+.notif-pop::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 100%; height: 3px; background: linear-gradient(90deg, var(--brand), var(--water)); }
+.notif-pop .notif { padding: 14px 14px 12px; background: transparent; }
+.notif-pop .notif.unread::after { display: none; }
+.notif-pop .notif-txt { padding-inline-end: 28px; }
+.notif-x { position: absolute; top: 8px; inset-inline-end: 8px; display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; font-size: 15px; }
+.notif-x:hover { background: var(--surface-2); color: var(--ink); }
+@media (max-width: 760px) {
+  .notif-pops { inset-inline: 12px; width: auto; bottom: 16px; }
+  .doc-shell ~ .notif-pops, body:has(.doc-shell) .notif-pops { bottom: 86px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .notif-pop { animation: notif-in .35s cubic-bezier(.16, 1, .3, 1) both; }
+  .notif-pop.out { animation: notif-out .25s ease both; }
+  .notif-panel { animation: notif-drop .2s cubic-bezier(.16, 1, .3, 1) both; }
+  .bell-n { animation: bell-pop .3s cubic-bezier(.34, 1.56, .64, 1) both; }
+}
+.notif-pop.out { opacity: 0; }
+@keyframes notif-in { from { opacity: 0; transform: translateY(14px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes notif-out { to { opacity: 0; transform: translateY(8px); } }
+@keyframes notif-drop { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@keyframes bell-pop { from { transform: scale(.4); } to { transform: scale(1); } }
+@media print { .bell-wrap, .notif-pops, .notif-panel { display: none !important; } }
+/* Tech and partner headers: the bell sits with the other header buttons. */
+.tech-bar .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.btn.sent { color: var(--leaf-ink); border-color: var(--leaf-soft); }

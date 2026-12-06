@@ -76,7 +76,7 @@ async function activityPage(main) {
         <td><button type="button" class="btn ghost sm" data-remind="${d.id}">${t('act.remind')}</button></td></tr>`).join('')}</tbody></table></div></div>
     ${off.length ? `<p class="muted small" style="margin-top:12px">${t('act.off', { n: off.length })}</p>` : ''}
     <p class="muted small">${t('act.note')}</p>`;
-  main.querySelectorAll('[data-remind]').forEach(b => b.onclick = () => { const d = rows.find(x => x.id === b.dataset.remind); remindDoctor(d, daysSince(d)); });
+  main.querySelectorAll('[data-remind]').forEach(b => b.onclick = () => { const d = rows.find(x => x.id === b.dataset.remind); remindDoctor(d, daysSince(d), b); });
 }
 
 // ---------- founders: one inbox for every new patient ----------

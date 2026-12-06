@@ -88,12 +88,12 @@ function techShell() {
   $app.innerHTML = `<div class="tech-shell">
     <header class="tech-bar">
       <div class="brand"><span class="brand-mark"><img src="logo-mark.png" alt="" width="34" height="34"></span><span><b>Nile Therapy</b><small>${t('notes.techArea')}</small></span></div>
-      <div class="row">${langButton()}<button type="button" class="btn ghost" id="pw">${t('me.password')}</button><button type="button" class="btn ghost" id="out">${t('me.logout')}</button></div>
+      <div class="row">${bellHtml()}${langButton()}<button type="button" class="btn ghost" id="pw">${t('me.password')}</button><button type="button" class="btn ghost" id="out">${t('me.logout')}</button></div>
     </header>
     <nav class="p-tabs" aria-label="${esc(t('nav.menu'))}">${[['', t('notes.techTitle')], ['partners', t('nav.partners')], ['doctors', t('tabs.doctorLogins')], ['errors', t('tabs.errors')], ['usage', t('tabs.usage')], ['commission', t('tabs.commission')], ['emails', t('tabs.emails')]].map(([k, l]) => `<a href="#/${k}" class="${k === techTab() ? 'on' : ''}" ${k === techTab() ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>
     <main class="tech-main" id="main"></main>
   </div>`;
-  wireLangButtons();
+  wireLangButtons(); wireBell();
   document.getElementById('pw').onclick = passwordModal;
   document.getElementById('out').onclick = async () => {
     if (!await confirmAction({ title: t('confirm.logout'), confirm: t('me.logout') })) return;

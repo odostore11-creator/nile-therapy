@@ -38,16 +38,8 @@ function onLiveChange(p) {
   live.timer = setTimeout(liveRefresh, 700); // several changes in a row = one redraw
 }
 
-function liveToast(p) {
-  if (p.table === 'referrals') {
-    if (isFounder() && p.eventType === 'INSERT') toast(t('live.refNew'));
-    else if (isPartner() && p.eventType === 'UPDATE') toast(t('live.refUpdated'));
-    return;
-  }
-  if (p.table !== 'tech_notes') return;
-  if (isTech() && p.eventType === 'INSERT') toast(t('live.noteNew'));
-  else if (isFounder() && p.eventType === 'UPDATE' && p.new?.author_id === state.user.id) toast(t('live.noteUpdated'));
-}
+// Toasts for notes and referrals were replaced by notifications (notify.js): the bell + pop-up says it once.
+function liveToast() {}
 
 const userBusy = () => !!document.querySelector('.modal-bg') || live.dirty
   || (document.activeElement?.closest?.('#main') && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName));

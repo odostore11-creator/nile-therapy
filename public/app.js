@@ -19,7 +19,7 @@ async function boot() {
 
 function render() {
   document.querySelectorAll('.modal-bg').forEach(m => m.remove());
-  if (!state.user) { stopAlerts(); stopLive(); return renderLogin(); }
+  if (!state.user) { stopAlerts(); stopLive(); stopNotifs(); return renderLogin(); }
   const [page, arg] = route();
   if (state.user.role === 'tech') { stopAlerts(); return techShell(); } // technical team: its own small page
   if (state.user.role === 'partner') { stopAlerts(); return partnerShell(); } // referring doctors/hospitals
@@ -117,6 +117,7 @@ function shell(active, renderPage) {
       <div class="side-top">
         <div class="brand"><span class="brand-mark"><img src="logo-mark.png" alt="" width="40" height="40"></span> <span class="brand-name">Nile Therapy</span></div>
         <span class="m-title">${esc((nav.find(n => n[0] === active) || nav[0])[1])}</span>
+        ${bellHtml()}
         <button type="button" class="menu-btn" id="menu" aria-expanded="false" aria-controls="sidemenu" aria-label="${esc(t('nav.menu'))}">☰</button>
       </div>
       <div class="side-menu" id="sidemenu">
@@ -136,6 +137,7 @@ function shell(active, renderPage) {
   $app.querySelectorAll('.nav-group').forEach(g => g.addEventListener('toggle', () => { try { localStorage.setItem('nt_navg_' + g.dataset.g, g.open ? '1' : '0'); } catch { /* fine */ } }));
   menuBtn.onclick = () => { const open = side.classList.toggle('open'); menuBtn.setAttribute('aria-expanded', open); menuBtn.textContent = open ? '✕' : '☰'; };
   showInstallTip(active);
+  wireBell();
   document.getElementById('tech-note')?.addEventListener('click', techNotesModal);
   $app.querySelector('.tech-team')?.addEventListener('toggle', e => { try { localStorage.setItem('nt_tech_open', e.target.open ? '1' : '0'); } catch { /* fine */ } });
   startAlerts(); // keeps checking every minute; redraws the alert/badge right away on each page

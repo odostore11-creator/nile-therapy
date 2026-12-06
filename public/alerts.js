@@ -75,7 +75,7 @@ async function refreshAlerts() {
       try {
         const v = await fetchNewVisits();
         if (state.user?.id !== who) return;
-        if (alertState.lastVisits !== null && v.length > alertState.lastVisits) toast(t('alert.newVisitsToast'));
+        // (no toast here: the doctor gets a notification pop-up for each new visit)
         alertState.visits = v; alertState.lastVisits = v.length;
       } catch { /* keep what we had */ }
     }
