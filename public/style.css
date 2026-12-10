@@ -1184,7 +1184,7 @@ tr.row-link:hover > td { background: var(--surface-2); }
 .date-wrap { position: relative; display: block; min-width: 0; }
 .date-wrap > input { width: 100%; }
 .date-face { position: absolute; inset-block: 0; left: 12px; right: 38px; /* date fields are always left-to-right, so the calendar icon is on the right */ display: flex; align-items: center; pointer-events: none; white-space: nowrap; overflow: hidden; color: var(--ink); }
-.date-wrap.empty .date-face { color: var(--muted); }
+.date-wrap.no-date .date-face { color: var(--muted); }
 .date-wrap:not(:focus-within) > input { color: transparent; }
 .date-wrap:focus-within .date-face { display: none; }
 label > .date-wrap { margin-top: 4px; }

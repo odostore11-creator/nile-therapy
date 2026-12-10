@@ -516,7 +516,7 @@ function enhanceDates(root) {
     const wrap = document.createElement('span'); wrap.className = 'date-wrap';
     const face = document.createElement('span'); face.className = 'date-face'; face.setAttribute('aria-hidden', 'true');
     inp.replaceWith(wrap); wrap.append(inp, face);
-    const sync = () => { const v = nativeValue.get.call(inp); face.textContent = v ? fmtDate(v) : t('date.pick'); wrap.classList.toggle('empty', !v); };
+    const sync = () => { const v = nativeValue.get.call(inp); face.textContent = v ? fmtDate(v) : t('date.pick'); wrap.classList.toggle('no-date', !v); };
     // Code that sets .value directly (drafts, "today", resets) updates the label too.
     Object.defineProperty(inp, 'value', { configurable: true, get() { return nativeValue.get.call(this); }, set(v) { nativeValue.set.call(this, v); sync(); } });
     inp.addEventListener('input', sync); inp.addEventListener('change', sync);
