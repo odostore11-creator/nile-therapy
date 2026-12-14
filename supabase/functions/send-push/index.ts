@@ -44,6 +44,9 @@ const W = {
     ps: { new: 'تم الاستلام', received: 'تم الاستلام', assigned: 'تم تعيين طبيب', treatment: 'قيد العلاج', closed: 'اكتمل العلاج', done: 'اكتمل العلاج', declined: 'لم يتم القبول' } as Record<string, string>,
     test: 'إشعارات الهاتف تعمل ✓', testSub: 'ستصلك التحديثات هنا حتى والبوابة مغلقة.', generic: 'تحديث جديد', open: 'فتح', reply: 'رد', schedule: 'الجدول', log: 'تسجيل جلسة',
     details: 'التفاصيل داخل البوابة.',
+    visitsOpen: (n: number) => n === 1 ? 'لديك زيارة لم تُسجَّل بعد' : `لديك ${n} زيارات لم تُسجَّل بعد`, visitsOpenSub: 'اضغط «تمّت الزيارة» على كل زيارة، تأخذ ثواني.',
+    week: 'ملخص أسبوعك', weekSub: (s: unknown, u: unknown) => `${s} جلسات مسجلة · ${u} زيارات قادمة`, weekOpen: (o: unknown) => ` · ${o} لم تُسجَّل`,
+    weekNone: 'لم تُسجَّل جلسات الأسبوع الماضي. سجّل أي زيارات قمت بها.',
   },
   en: {
     remind: (f: string) => `Reminder from ${f}`, remindDays: (n: unknown) => `Your last logged session was ${n} days ago. Please log any visits since then.`,
@@ -57,6 +60,9 @@ const W = {
     ps: { new: 'Received', received: 'Received', assigned: 'Doctor assigned', treatment: 'In treatment', closed: 'Completed', done: 'Completed', declined: 'Not accepted' } as Record<string, string>,
     test: 'Phone notifications are on ✓', testSub: "You'll get updates here even when the portal is closed.", generic: 'New update', open: 'Open', reply: 'Reply', schedule: 'Schedule', log: 'Log a session',
     details: 'Details are in the portal.',
+    visitsOpen: (n: number) => n === 1 ? '1 visit still to log' : `${n} visits still to log`, visitsOpenSub: 'Tap "Mark done" on each one: it takes a few seconds.',
+    week: 'Your week', weekSub: (s: unknown, u: unknown) => `${s} sessions logged · ${u} visits coming up`, weekOpen: (o: unknown) => ` · ${o} still to log`,
+    weekNone: 'No sessions logged last week. Log any visits you did.',
   },
 };
 
@@ -91,6 +97,12 @@ function content(r: Row, lang: 'ar' | 'en') {
     case 'referral_new': return { title: w.referralNew, body: s(d.from) ? w.from(s(d.from)) : w.details, icon: icon('referral'), tag: 'referral', renotify: true, actions: [open] };
     case 'referral_status': return { title: w.referralStatus, body: w.ps[s(d.status)] ?? w.details, icon: icon('referral'), tag: `ref-${r.id}`, actions: [open] };
     case 'push_test': return { title: w.test, body: w.testSub, icon: icon('test'), tag: 'test', actions: [] };
+    case 'visits_open': return { title: w.visitsOpen(Number(d.n) || 0), body: w.visitsOpenSub, icon: icon('remind'), tag: 'visits-open', actions: [open] };
+    case 'week_summary': {
+      const n = (k: string) => Number(d[k]) || 0;
+      const body = !n('sessions') && !n('upcoming') && !n('open') ? w.weekNone : w.weekSub(n('sessions'), n('upcoming')) + (n('open') ? w.weekOpen(n('open')) : '');
+      return { title: w.week, body, icon: icon('visit'), tag: 'week', actions: [open] };
+    }
     default: return { title: w.generic, body: w.details, icon: icon('test'), tag: `n-${r.id}`, actions: [open] };
   }
 }

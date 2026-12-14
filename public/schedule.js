@@ -112,18 +112,29 @@ function bookVisitModal(onDone, { doctors, appt } = {}) {
   });
 }
 
+// Quick by design: the visit already holds who, when and where, so the doctor sees a summary and taps one button.
+// The full form is folded under "Change details"; it opens by itself when something required is missing (place,
+// or a doctor's map link) or the browser/our checks reject a value.
 function markDoneModal(a, onDone) {
   const values = { ...a, session_date: a.appt_date > today() ? today() : a.appt_date, session_time: a.appt_time, duration_min: a.duration_min ?? 45 };
-  modal(`<h2>${t('sched.doneTitle')}</h2><p class="muted">${t('sched.doneHelp')}</p><form>${sessionFormHtml(values)}
+  const needLink = state.user.role === 'doctor' && a.session_type !== 'Online' && !/^https:\/\//i.test(a.location_url || '');
+  const openMore = needLink || !String(a.location || '').trim();
+  const when = fmtDay(values.session_date, { weekday: 'long', day: 'numeric', month: 'long' }) + (values.session_time ? ` · <bdi dir="ltr">${esc(values.session_time)}</bdi>` : '');
+  modal(`<h2>${t('sched.doneTitle')}</h2>
+    <div class="done-sum"><b dir="auto">${esc(a.patient_name)}</b><span>${when}</span>${a.location ? `<span class="muted" dir="auto">${esc(a.location)}</span>` : ''}</div>
+    <p class="muted small">${t(needLink ? 'sched.doneNeedLink' : 'sched.doneQuick')}</p>
+    <form><details class="done-more" ${openMore ? 'open' : ''}><summary>${t('sched.doneMore')}</summary>${sessionFormHtml(values)}</details>
       <div class="error" role="alert"></div>
-      <div class="actions"><button type="button" class="btn ghost" data-close>${t('common.cancel')}</button><button class="btn">${t('sched.doneBtn')}</button></div></form>`, (m, close) => {
-    const form = m.querySelector('form'); wireTypePick(form); wireDraft(form, 'done-' + a.id);
+      <div class="actions"><button type="button" class="btn ghost" data-close>${t('common.cancel')}</button><button class="btn">${icon('check')} ${t('sched.doneBtn')}</button></div></form>`, (m, close) => {
+    const form = m.querySelector('form'), more = form.querySelector('.done-more');
+    wireTypePick(form); wireDraft(form, 'done-' + a.id);
+    form.addEventListener('invalid', () => { more.open = true; }, true); // a required box is empty: show it
     onSubmit(form, async () => {
       const b = formData(form);
-      sessionPayload(b);
+      try { sessionPayload(b); } catch (e) { more.open = true; throw e; }
       try { await completeAppointment(a, b); toast(t('sched.logged')); }
       catch (e) {
-        if (!isNetworkError(e)) throw e;
+        if (!isNetworkError(e)) { more.open = true; throw e; }
         queueOutbox({ kind: 'complete', apptId: a.id, data: b, label: a.patient_name });
         toast(t('outbox.queued'));
       }

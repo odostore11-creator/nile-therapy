@@ -6,7 +6,7 @@
 const notif = { list: [], unread: 0, ch: null, uid: null, open: false, loaded: false, push: 'none' };
 const NOTIF_LIMIT = 40;
 const NOTIF_ICON = { remind: 'bell', note_new: 'note', note_reply: 'note', note_status: 'note', visit_new: 'cal', visit_moved: 'cal',
-  visit_cancelled: 'cal', visit_removed: 'cal', booking_new: 'users', referral_new: 'users', referral_status: 'users', message: 'chat', push_test: 'spark' };
+  visit_cancelled: 'cal', visit_removed: 'cal', booking_new: 'users', referral_new: 'users', referral_status: 'users', message: 'chat', push_test: 'spark', visits_open: 'check', week_summary: 'cal' };
 // Chat messages also arrive as notifications (for the pop-up and the phone), but the bell leaves them to the Messages page.
 const inBell = n => n.kind !== 'message';
 
@@ -58,6 +58,9 @@ async function markAllRead() {
 
 // ---------- words ----------
 function notifDate(d) { return d ? fmtDay(d, { weekday: 'short', day: 'numeric', month: 'short' }) : ''; }
+// "3 sessions logged · 2 visits coming up · 1 still to log" (same words as send-push).
+const weekLine = d => (!+d.sessions && !+d.upcoming && !+d.open ? t('notif.weekNone')
+  : t('notif.weekSub', { s: d.sessions ?? 0, u: d.upcoming ?? 0 }) + (+d.open ? t('notif.weekOpen', { o: d.open }) : ''));
 function notifText(n) {
   const d = n.data || {};
   const when = [notifDate(d.date), d.time].filter(Boolean).join(' · ');
@@ -74,6 +77,8 @@ function notifText(n) {
     case 'referral_new': return [t('notif.referralNew', { patient: d.patient }), d.from ? t('notif.from', { from: d.from }) : ''];
     case 'message': return [d.from || t('notif.generic'), d.text];
     case 'push_test': return [t('push.testTitle'), t('push.testSub')];
+    case 'visits_open': return [d.n == 1 ? t('notif.visitsOpen1') : t('notif.visitsOpen', { n: d.n }), t('notif.visitsOpenSub')];
+    case 'week_summary': return [t('notif.week'), weekLine(d)];
     case 'referral_status': return [t('notif.referralStatus', { patient: d.patient }), t('ref.ps.' + ({ new: 'received', closed: 'done' }[d.status] || d.status))];
     default: return [t('notif.generic'), ''];
   }
