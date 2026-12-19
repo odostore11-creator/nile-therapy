@@ -114,13 +114,13 @@ function shell(active, renderPage) {
     : `<details class="nav-group" data-g="${g.key}" ${groupOpen(g) ? 'open' : ''}><summary class="nav nav-sum">${g.icon}<span>${esc(g.label)}</span><span class="chev" aria-hidden="true"></span></summary>
         <div class="nav-sub">${g.items.map(navLink).join('')}</div></details>`).join('');
   $app.innerHTML = `
-  <div class="shell ${u.role === 'doctor' ? 'doc-shell' : ''}">
+  <div class="shell ${u.role === 'doctor' ? 'doc-shell' : 'fnd-shell'}">
     <aside class="side">
       <div class="side-top">
         <div class="brand"><span class="brand-mark"><img src="logo-mark.png" alt="" width="40" height="40"></span> <span class="brand-name">Nile Therapy</span></div>
         <span class="m-title">${esc((nav.find(n => n[0] === active) || nav[0])[1])}</span>
         ${bellHtml()}
-        <button type="button" class="menu-btn" id="menu" aria-expanded="false" aria-controls="sidemenu" aria-label="${esc(t('nav.menu'))}">☰</button>
+        <button type="button" class="menu-btn" id="menu" aria-expanded="false" aria-controls="sidemenu" aria-label="${esc(t('nav.menu'))}">${icon('menu')}</button>
       </div>
       <div class="side-menu" id="sidemenu">
       <nav class="nav-list">${navHtml}</nav>
@@ -128,16 +128,17 @@ function shell(active, renderPage) {
       ${techTeamHtml()}
       <details class="me">
         <summary class="me-top">${avatarHtml(u, 'sm')}<span><strong dir="auto">${esc(u.full_name)}</strong><span class="muted" dir="auto">${esc(u.title || t(u.role === 'admin' ? 'role.founder' : 'role.doctor'))}</span></span><span class="chev" aria-hidden="true"></span></summary>
-        <div class="me-menu">${langButton()}<button type="button" id="install" hidden>${t('install.btn')}</button><button type="button" id="pw">${t('me.password')}</button><button type="button" id="out">${t('me.logout')}</button></div>
+        <div class="me-menu">${themeRowHtml()}${langButton()}<button type="button" id="install" hidden>${t('install.btn')}</button><button type="button" id="pw">${t('me.password')}</button><button type="button" id="out">${t('me.logout')}</button></div>
       </details>
       </div>
     </aside>
     <main class="main"><div id="alerts"></div><div id="tip"></div><div id="main"></div></main>
-    ${u.role === 'doctor' ? `<nav class="tabbar" aria-label="${esc(t('nav.menu'))}">${nav.map(([k, label, ic]) => `<a class="tab ${active === k ? 'on' : ''}" href="#/${k}" ${active === k ? 'aria-current="page"' : ''}>${ic}<span>${label}</span></a>`).join('')}</nav>` : ''}
+    ${tabbarHtml(u, nav, active)}
   </div>`;
   const side = $app.querySelector('.side'), menuBtn = document.getElementById('menu');
   $app.querySelectorAll('.nav-group').forEach(g => g.addEventListener('toggle', () => { try { localStorage.setItem('nt_navg_' + g.dataset.g, g.open ? '1' : '0'); } catch { /* fine */ } }));
-  menuBtn.onclick = () => { const open = side.classList.toggle('open'); menuBtn.setAttribute('aria-expanded', open); menuBtn.textContent = open ? '✕' : '☰'; };
+  menuBtn.onclick = () => { const open = side.classList.toggle('open'); menuBtn.setAttribute('aria-expanded', open); menuBtn.innerHTML = icon(open ? 'x' : 'menu'); };
+  document.getElementById('tab-more')?.addEventListener('click', () => { menuBtn.click(); if (side.classList.contains('open')) scrollTo({ top: 0 }); });
   showInstallTip(active);
   wireBell(); startMessages();
   document.getElementById('tech-note')?.addEventListener('click', techNotesModal);
@@ -148,6 +149,7 @@ function shell(active, renderPage) {
   trackVisit(active);
   wireInstall();
   wireLangButtons();
+  wireThemeRow();
   document.getElementById('out').onclick = async () => {
     if (!await confirmAction({ title: t('confirm.logout'), confirm: t('me.logout') })) return;
     try { localStorage.removeItem(meKey(u.id)); localStorage.removeItem(`nt_visits_${u.id}`); } catch { /* fine */ } // the offline copies go too
@@ -162,6 +164,31 @@ function shell(active, renderPage) {
   flushOutbox(); // anything saved while offline goes out now
 }
 
+
+// ---------- phone tab bar ----------
+// Doctors: their 4 pages. Founders: the 4 pages they open most, plus "More" which opens the full menu (the tab lights up
+// when the open page is one of the others).
+const FOUNDER_TABS = ['overview', 'inbox', 'schedule', 'messages'];
+function tabbarHtml(u, nav, active) {
+  if (u.role !== 'doctor' && u.role !== 'admin') return '';
+  const tab = ([k, label, ic]) => `<a class="tab ${active === k ? 'on' : ''}" href="#/${k}" ${active === k ? 'aria-current="page"' : ''}>${ic}<span>${label}</span></a>`;
+  const items = u.role === 'doctor' ? nav : FOUNDER_TABS.map(k => nav.find(n => n[0] === k)).filter(Boolean);
+  const more = u.role === 'admin' ? `<button type="button" class="tab ${FOUNDER_TABS.includes(active) ? '' : 'on'}" id="tab-more" aria-controls="sidemenu">${icon('more')}<span>${t('nav.more')}</span></button>` : '';
+  return `<nav class="tabbar" aria-label="${esc(t('nav.menu'))}">${items.map(tab).join('')}${more}</nav>`;
+}
+
+// ---------- light / dark (theme.js keeps the choice; this is the switch in the name menu) ----------
+function themeRowHtml() {
+  const pref = window.themePref ? themePref() : 'auto';
+  return `<div class="theme-row" role="group" aria-label="${esc(t('theme.label'))}"><span>${t('theme.label')}</span><span class="seg">${['auto', 'light', 'dark']
+    .map(v => `<button type="button" data-theme-pref="${v}" class="${pref === v ? 'on' : ''}" aria-pressed="${pref === v}"${v === 'auto' ? ` title="${esc(t('theme.autoHelp'))}"` : ''}>${t('theme.' + v)}</button>`).join('')}</span></div>`;
+}
+function wireThemeRow() {
+  document.querySelectorAll('[data-theme-pref]').forEach(b => b.onclick = () => {
+    if (window.setThemePref) setThemePref(b.dataset.themePref);
+    document.querySelectorAll('[data-theme-pref]').forEach(x => { const on = x.dataset.themePref === b.dataset.themePref; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
+  });
+}
 
 // ---------- technical team (side menu) ----------
 // Who built and runs the portal, with WhatsApp and call buttons for help. Shown to founders and doctors.

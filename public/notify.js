@@ -142,7 +142,7 @@ function drawNotifPanel() {
   p.innerHTML = `<div class="notif-head"><b>${t('notif.title')}</b>${notif.unread ? `<button type="button" class="link" id="notif-all">${t('notif.markAll')}</button>` : ''}</div>
     ${pushStrip()}
     ${notif.list.length ? `<ul class="notif-list">${notif.list.map(n => notifItem(n)).join('')}</ul>`
-      : `<div class="notif-empty">${icon('bell')}<p>${notif.loaded ? t('notif.empty') : t('common.loading')}</p></div>`}`;
+      : (notif.loaded ? `<div class="notif-empty">${emptyHtml('bell', t('notif.empty'))}</div>` : `<div class="notif-empty">${icon('bell')}<p>${t('common.loading')}</p></div>`)}`;
   p.querySelector('#notif-all')?.addEventListener('click', e => { e.stopPropagation(); markAllRead(); });
   wirePushButtons(p);
   p.querySelectorAll('.notif').forEach(li => {

@@ -246,7 +246,7 @@ async function reportPage(main, arg) {
       </div>
     </div>
     <article class="report card">
-      <header class="rep-head"><img src="logo-full.png" alt="Nile Therapy" width="120" height="117"><div><h2>${t('rep.heading', { month: monthName })}</h2>
+      <header class="rep-head"><span class="rep-mark"><img src="logo-mark.png" alt="" width="44" height="44"></span><div class="rep-titles"><p class="rep-kicker"><b>Nile Therapy</b> · niletherapy.org</p><h2>${t('rep.heading', { month: monthName })}</h2>
         <p class="muted small">${t('rep.generated', { date: fmtDay(td, { day: 'numeric', month: 'long', year: 'numeric' }), name: state.user.full_name })}</p></div></header>
       <div class="stats rep-kpis">
         ${kpi(m.length, t('rep.sessions'), delta(m.length, p.length, partial ? t('ov.vsBefore') : t('rep.vsPrev')))}
@@ -270,6 +270,7 @@ async function reportPage(main, arg) {
       </div>
       <h3 class="rep-section">${t('rep.daily')}</h3>${columnChart(days, t('rep.daily'))}
       ${newPatients.length ? `<h3 class="rep-section">${t('rep.newList')}</h3><div class="chips">${newPatients.map(n => `<span class="chip"><bdi>${esc(n)}</bdi></span>`).join('')}</div>` : ''}
+      <footer class="rep-foot"><span>${t('rep.footer')}</span><span dir="ltr">niletherapyport.site</span></footer>
     </article>`;
 
   main.querySelector('#month').onchange = e => { if (e.target.value) location.hash = `#/report/${e.target.value}`; };

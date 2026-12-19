@@ -63,7 +63,7 @@ async function doctorsPage(main) {
           ${hoursHtml(d.availability)}</div>
         <div class="doc-nums"><div><b>${d.stats.total}</b><span>${t('doctors.n.sessions')}</span></div><div><b>${d.stats.this_month || 0}</b><span>${t('doctors.n.month')}</span></div><div><b>${d.stats.patients}</b><span>${t('doctors.n.patients')}</span></div></div>
         ${d.phone ? `<div class="doc-phone"><bdi dir="ltr" class="muted small">${esc(d.phone)}</bdi>${contactButtons(d.full_name, d.phone)}</div>` : ''}
-      </div>`).join('') : `<div class="card empty">${t('doctors.none')}</div>`;
+      </div>`).join('') : `<div class="card">${emptyHtml('list', t('doctors.none'))}</div>`;
   };
   main.querySelector('#add').onclick = () => modal(`<h2>${t('doctors.addTitle')}</h2><form>${doctorFormHtml()}<div class="error" role="alert"></div>
       <div class="actions"><button type="button" class="btn ghost" data-close>${t('common.cancel')}</button><button class="btn">${t('doctors.create')}</button></div></form>`, (m, close) => {

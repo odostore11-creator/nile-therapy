@@ -115,7 +115,7 @@ async function historyPage(main) {
     const undoable = new Set(), seen = new Set();
     changes.forEach(c => { const key = c.table_name + ':' + rowId(c); if (!seen.has(key) && c.action === 'update' && undoKeys(c).length) undoable.add(c.id); seen.add(key); });
     const box = main.querySelector('#hist');
-    if (!changes.length) { box.innerHTML = `<div class="card empty">${t(state.histDeleted ? 'hist.noDeleted' : 'hist.none')}</div>`; return; }
+    if (!changes.length) { box.innerHTML = `<div class="card">${emptyHtml('list', t(state.histDeleted ? 'hist.noDeleted' : 'hist.none'))}</div>`; return; }
     box.innerHTML = `<div class="card hist-list">${changes.map(c => `
       <div class="hist-row ${c.action}">
         <div class="hist-when"><b>${fmtDate(c.created_at.slice(0, 10))}</b><span class="muted small">${new Date(c.created_at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}</span></div>

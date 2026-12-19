@@ -122,7 +122,7 @@ function requestSummary(r, names) {
   const st = requestState(r);
   const status = st === 'done' ? `✓ ${t('req.st.' + r.status, { name: `<bdi>${esc(names.get(r.assigned_doctor_id) || '?')}</bdi>` })}`
     : st === 'founders' ? `${icon('warn')} ${t({ out_of_area: 'req.st.outOfArea', visit_cancelled: 'req.st.visitCancelled', no_location: 'req.st.noLocation' }[r.reason] || 'req.st.overdue')}`
-    : st === 'waiting' ? `⏳ ${t('req.st.waiting', { n: minutesLeft(r) })}` : `✕ ${t('req.st.cancelled')}`;
+    : st === 'waiting' ? `${icon('clock')} ${t('req.st.waiting', { n: minutesLeft(r) })}` : `✕ ${t('req.st.cancelled')}`;
   return { when, status, st };
 }
 
@@ -181,7 +181,7 @@ async function coveragePage(main) {
       const mine = areas.filter(x => x.doctor_id === d.id);
       return `<div class="doc-area"><i class="swatch" style="background:${mine[0]?.color || '#cfd8e2'}"></i>
         <span class="doc-area-main"><b dir="auto">${esc(d.full_name)}</b><br><span class="muted small">${mine.length ? t('cov.areasCount', { n: mine.length }) : t('cov.noArea')}</span>
-          ${mine.length ? `<span class="area-chips">${mine.map((a, i) => `<span class="area-chip"><button type="button" class="link" data-edit-area="${a.id}" title="${esc(t('cov.editArea'))}">✎ <bdi>${esc(areaLabel(a, i))}</bdi></button><button type="button" class="icon-x" data-unarea="${a.id}" title="${esc(t('cov.removeArea'))}" aria-label="${esc(t('cov.removeArea'))}: ${esc(areaLabel(a, i))}">×</button></span>`).join('')}</span>` : ''}</span>
+          ${mine.length ? `<span class="area-chips">${mine.map((a, i) => `<span class="area-chip"><button type="button" class="link" data-edit-area="${a.id}" title="${esc(t('cov.editArea'))}">${icon('edit')} <bdi>${esc(areaLabel(a, i))}</bdi></button><button type="button" class="icon-x" data-unarea="${a.id}" title="${esc(t('cov.removeArea'))}" aria-label="${esc(t('cov.removeArea'))}: ${esc(areaLabel(a, i))}">×</button></span>`).join('')}</span>` : ''}</span>
         <button type="button" class="btn ghost sm" data-draw="${d.id}">${t(mine.length ? 'cov.addArea' : 'cov.drawArea')}</button></div>`;
     }).join('') || `<p class="muted small">${t('doctors.none')}</p>`;
     main.querySelectorAll('[data-draw]').forEach(b => b.onclick = () => startDrawing(doctors.find(d => d.id === b.dataset.draw), null));
@@ -210,7 +210,7 @@ async function coveragePage(main) {
         <div class="req-actions">${hasPin(r) ? `<button type="button" class="btn ghost sm" data-show="${r.id}">${t('cov.showOnMap')}</button>` : `<span class="muted small">${t('req.noPin')}</span>`}
           ${st === 'founders' || st === 'waiting' ? `<button type="button" class="btn sm" data-assign="${r.id}">${t('cov.assign')}</button><button type="button" class="btn danger sm" data-cancelreq="${r.id}">${t('common.cancel')}</button>` : ''}
           ${st === 'done' ? `<button type="button" class="btn ghost sm" data-assign="${r.id}">${t('cov.reassign')}</button>` : ''}</div></div>`;
-    }).join('') : `<div class="empty">${t('cov.empty.' + state.covTab)}</div>`;
+    }).join('') : emptyHtml('inbox', t('cov.empty.' + state.covTab));
     main.querySelectorAll('[data-show]').forEach(b => b.onclick = () => { const r = requests.find(x => x.id == b.dataset.show); map.setView([r.lat, r.lng], 14); $('map').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
     main.querySelectorAll('[data-assign]').forEach(b => b.onclick = () => assignModal(requests.find(x => x.id == b.dataset.assign), doctors, areas, load));
     main.querySelectorAll('[data-cancelreq]').forEach(b => b.onclick = async () => {
@@ -283,7 +283,7 @@ async function coveragePage(main) {
     bar.hidden = false;
     bar.innerHTML = `<p><b dir="auto">${esc(t('cov.drawing', { name: d.full_name }))}</b> <span data-help></span> <span class="muted small" data-n></span></p>
       <label class="area-name">${t('cov.areaName')} <input data-aname maxlength="60" dir="auto" value="${esc(existing?.name || '')}" placeholder="${esc(t('cov.areaName.ph'))}"></label>
-      <div class="drawbar-actions"><div class="seg" role="group" aria-label="${esc(t('cov.drawMode'))}"><button type="button" data-mode="dots">● ${t('cov.modeDots')}</button><button type="button" data-mode="lasso">✏️ ${t('cov.modeLasso')}</button></div><label class="color-pick">${t('cov.color')} <input type="color" value="${color}"></label>
+      <div class="drawbar-actions"><div class="seg" role="group" aria-label="${esc(t('cov.drawMode'))}"><button type="button" data-mode="dots">● ${t('cov.modeDots')}</button><button type="button" data-mode="lasso">${icon('edit')} ${t('cov.modeLasso')}</button></div><label class="color-pick">${t('cov.color')} <input type="color" value="${color}"></label>
       <button type="button" class="btn ghost sm" data-undo>${t('cov.undo')}</button><button type="button" class="btn ghost sm" data-clear>${t('cov.clear')}</button>
       <span style="flex:1"></span><button type="button" class="btn ghost sm" data-stop>${t('common.cancel')}</button><button type="button" class="btn sm" data-save>${t('cov.saveArea')}</button></div>`;
     bar.querySelector('input[type=color]').oninput = e => { color = e.target.value; redraw(); };
@@ -465,7 +465,7 @@ async function openPatientsPage(main) {
       <div class="small">${mapLinkHtml(`https://www.google.com/maps?q=${(+r.lat).toFixed(6)},${(+r.lng).toFixed(6)}`)}</div>
       <div class="small">${r.km == null ? t('open.noArea') : Number(r.km) === 0 ? `${icon('pin')} ${t('open.inside')}` : `${icon('pin')} ${t('open.km', { km: r.km })}`}</div>
       <button type="button" class="btn block" data-take="${r.id}">${t('open.take')}</button>
-    </div>`).join('') : `<div class="card empty friendly"><span class="big" aria-hidden="true">${icon('check')}</span><p>${t('open.none')}</p></div>`;
+    </div>`).join('') : `<div class="card">${emptyHtml('inbox', t('open.none'))}</div>`;
   main.querySelectorAll('[data-take]').forEach(b => b.onclick = async () => {
     const r = list.find(x => x.id == b.dataset.take);
     if (!await confirmAction({ title: t('open.takeQ', { name: r.patient_name }), message: t('open.takeMsg'), confirm: t('open.take'), danger: false })) return;

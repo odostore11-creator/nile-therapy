@@ -233,7 +233,7 @@ async function calendarPage(main) {
           <div class="ev-actions">${e.mine ? `<label class="check sm" title="${esc(t('cal.done'))}"><input type="checkbox" data-done="${e.id}" ${e.done ? 'checked' : ''}> ${t('cal.doneShort')}</label>` : ''}
             <button type="button" class="btn ghost sm" data-ev="${e.id}">${t(e.mine ? 'common.edit' : 'cal.view')}</button></div>
         </div>`).join('')
-        : `<div class="empty friendly small-empty"><span class="big" aria-hidden="true">${icon('cal')}</span><p>${t('cal.dayEmpty')}</p></div>`}`;
+        : `<div class="small-art">${emptyHtml('week', t('cal.dayEmpty'))}</div>`}`;
     $('daypanel').querySelector('[data-addday]').onclick = () => eventModal({ event_date: cal.day }, load);
     $('daypanel').querySelectorAll('[data-ev]').forEach(b => b.onclick = () => eventModal(events.find(e => e.id == b.dataset.ev), load));
     $('daypanel').querySelectorAll('[data-done]').forEach(c => c.onchange = async () => {

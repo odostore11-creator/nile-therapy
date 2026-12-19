@@ -462,7 +462,30 @@ const ICONS = {
   send: '<path d="M4 12 20 4l-4 16-4.5-6.5z"/><path d="M11.5 13.5 20 4"/>',
   chat: '<path d="M20 11.5a7.5 7.5 0 0 1-10.9 6.7L4 20l1.7-4.6A7.5 7.5 0 1 1 20 11.5Z"/>',
   edit: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
 };
+// ---------- empty states ----------
+// Small flat pictures in the lotus style (soft water shape + teal + mint petals) for "nothing here" moments.
+// emptyHtml(kind, text, sub?, action?) -> the picture, the line, an optional smaller line and an optional button/link.
+const lotus = (x, y, k = 1) => `<g transform="translate(${x} ${y}) scale(${k})"><g class="e-float"><path class="e-mint" d="M0-15C7-7 7 2 0 7C-7 2-7-7 0-15Z"/>
+  <path class="e-teal" d="M-2 7C-12 6-17-1-17-8C-9-7-4-2-2 7Z"/><path class="e-teal" d="M2 7C12 6 17-1 17-8C9-7 4-2 2 7Z"/></g></g>`;
+const EMPTY_ART = {
+  today: `<circle class="e-soft" cx="70" cy="58" r="44"/><circle cx="96" cy="26" r="11" fill="#f5c46b"/>
+    <path class="e-line" d="M30 84h80M44 92h52" stroke-width="4" stroke-linecap="round" fill="none" opacity=".35"/>${lotus(70, 72, 1.5)}`,
+  inbox: `<circle class="e-soft" cx="70" cy="56" r="44"/><path class="e-paper" stroke-width="3" d="M30 58l12-26h56l12 26v24a6 6 0 0 1-6 6H36a6 6 0 0 1-6-6z"/>
+    <path class="e-line" d="M30 58h22l6 10h24l6-10h22" stroke-width="3" fill="none" stroke-linejoin="round"/>${lotus(70, 44, 1.05)}`,
+  list: `<circle class="e-soft" cx="70" cy="56" r="44"/><rect class="e-paper" stroke-width="3" x="44" y="24" width="52" height="64" rx="8" transform="rotate(-6 70 56)"/>
+    <rect class="e-paper" stroke-width="3" x="44" y="24" width="52" height="64" rx="8"/><path class="e-line" d="M54 40h32M54 52h32M54 64h20" stroke-width="4" stroke-linecap="round" fill="none" opacity=".4"/>${lotus(92, 82, .9)}`,
+  week: `<circle class="e-soft" cx="70" cy="56" r="44"/><rect class="e-paper" stroke-width="3" x="36" y="28" width="68" height="58" rx="10"/>
+    <path class="e-line" d="M36 44h68M52 22v12M88 22v12" stroke-width="3" stroke-linecap="round" fill="none"/>${lotus(70, 70, 1.05)}`,
+  bell: `<circle class="e-soft" cx="70" cy="56" r="42"/><path class="e-paper" stroke-width="3" d="M50 74V56a20 20 0 0 1 40 0v18l6 6H44z"/><path class="e-line" d="M64 88h12" stroke-width="4" stroke-linecap="round"/>${lotus(98, 34, .8)}`,
+  search: `<circle class="e-soft" cx="70" cy="56" r="44"/><circle class="e-paper" stroke-width="4" cx="64" cy="50" r="20"/><path class="e-line" d="M79 65l16 16" stroke-width="7" stroke-linecap="round"/>${lotus(64, 52, .75)}`,
+};
+function emptyHtml(kind, text, sub = '', action = '') {
+  return `<div class="empty-art"><svg viewBox="0 0 140 104" aria-hidden="true">${EMPTY_ART[kind] || EMPTY_ART.list}</svg><p class="e-title">${text}</p>${sub ? `<p class="e-sub">${sub}</p>` : ''}${action}</div>`;
+}
 // A table row marked .row-link opens like its edit button: click anywhere on the row (except its own links and buttons).
 document.addEventListener('click', e => {
   const tr = e.target.closest?.('tr.row-link');
@@ -509,14 +532,18 @@ function linkLabels(root) {
 // a label on top that shows the date the portal's way ("3 ديسمبر 2026" / "3 Dec 2026") or "Pick a date"; while the field
 // is being typed in, the browser's own field shows again. Clicking opens the calendar. The value itself is unchanged.
 const nativeValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+// Time fields get the same treatment: "3:30 PM" / "3:30 م" instead of the browser's own "15:30" or "03:30 م".
+const fmtClock = v => { const [h, m] = String(v).split(':').map(Number); if (!Number.isFinite(h)) return v;
+  return new Date(2000, 0, 1, h, m || 0).toLocaleTimeString(LANG === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US', { hour: 'numeric', minute: '2-digit' }); };
 function enhanceDates(root) {
   if (!root?.querySelectorAll) return;
-  root.querySelectorAll('input[type=date]:not([data-df])').forEach(inp => {
+  root.querySelectorAll('input[type=date]:not([data-df]), input[type=time]:not([data-df])').forEach(inp => {
+    const isTime = inp.type === 'time';
     inp.dataset.df = '1';
     const wrap = document.createElement('span'); wrap.className = 'date-wrap';
     const face = document.createElement('span'); face.className = 'date-face'; face.setAttribute('aria-hidden', 'true');
     inp.replaceWith(wrap); wrap.append(inp, face);
-    const sync = () => { const v = nativeValue.get.call(inp); face.textContent = v ? fmtDate(v) : t('date.pick'); wrap.classList.toggle('no-date', !v); };
+    const sync = () => { const v = nativeValue.get.call(inp); face.textContent = v ? (isTime ? fmtClock(v) : fmtDate(v)) : t(isTime ? 'time.pick' : 'date.pick'); wrap.classList.toggle('no-date', !v); };
     // Code that sets .value directly (drafts, "today", resets) updates the label too.
     Object.defineProperty(inp, 'value', { configurable: true, get() { return nativeValue.get.call(this); }, set(v) { nativeValue.set.call(this, v); sync(); } });
     inp.addEventListener('input', sync); inp.addEventListener('change', sync);

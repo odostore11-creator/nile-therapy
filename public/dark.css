@@ -1,0 +1,116 @@
+/* Dark look (2026-12-19). theme.js puts data-theme="dark" on <html> when the device is in night mode (or the person
+   chose Dark in the name menu). Most of the portal follows the colour tokens; the rest below are places style.css
+   paints with fixed light colours. Text pairs keep AA contrast on --surface (#12262b) and --bg (#0b1a1e).
+   --brand is a lighter teal for text and links on dark; buttons keep the deep lotus teal (--brand-solid) so white text stays readable. */
+html[data-theme="dark"] {
+  --brand: #4fc7b6;
+  --brand-hover: #63d3c3;
+  --brand-solid: #0f7d74;
+  --brand-solid-hover: #12917f;
+  --brand-ink: #d3ece7;      /* headings */
+  --river: #3fb3a1;
+  --water: #9fdccf;
+  --water-soft: #173a3b;
+  --coral: #f07a62;
+  --coral-ink: #ffb4a3;
+  --coral-soft: #3a2220;
+  --leaf: #7cc266;
+  --leaf-ink: #a9dc98;
+  --leaf-soft: #1f3420;
+  --roof: #8fb6b6;
+  --bg: #0b1a1e;
+  --surface: #12262b;
+  --surface-2: #183036;
+  --ink: #e2eeec;
+  --muted: #98b1b5;
+  --line: #264046;
+  --line-soft: #1c3338;
+  --danger: #ff8f7d;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 6px 18px rgba(0, 0, 0, .25);
+  color-scheme: dark;
+}
+html[data-theme="dark"] body { background: linear-gradient(180deg, #0f2529 0, var(--bg) 380px) no-repeat, var(--bg); }
+html[data-theme="dark"] label { color: #b9cdd0; }
+html[data-theme="dark"] input, html[data-theme="dark"] select, html[data-theme="dark"] textarea { background: #0f2126; border-color: var(--line); }
+html[data-theme="dark"] input::placeholder, html[data-theme="dark"] textarea::placeholder { color: #6f8a8f; }
+html[data-theme="dark"] input:focus, html[data-theme="dark"] select:focus, html[data-theme="dark"] textarea:focus { box-shadow: 0 0 0 3px rgba(79, 199, 182, .22); }
+
+/* buttons: deep teal with white text; ghost buttons on the surface */
+html[data-theme="dark"] .btn { background: var(--brand-solid); box-shadow: 0 1px 2px rgba(0, 0, 0, .3); }
+html[data-theme="dark"] .btn:hover { background: var(--brand-solid-hover); }
+html[data-theme="dark"] .btn.ghost { background: var(--surface); color: var(--brand); border-color: var(--line); }
+html[data-theme="dark"] .btn.ghost:hover { background: var(--water-soft); border-color: var(--brand); }
+html[data-theme="dark"] .btn.danger { background: var(--surface); color: var(--danger); border-color: #5a2f2a; }
+html[data-theme="dark"] .btn.danger:hover { background: #3a2220; border-color: var(--danger); }
+html[data-theme="dark"] .ct-btn.call, html[data-theme="dark"] .msg.user, html[data-theme="dark"] .step-n,
+html[data-theme="dark"] .day header em { background: var(--brand-solid); }
+
+/* the side menu, phone top bar, bottom tab bar */
+html[data-theme="dark"] .side { background: #081a1e; border-inline-end: 1px solid #16302f; }
+html[data-theme="dark"] .tabbar { background: rgba(14, 32, 36, .96) !important; border-top-color: var(--line) !important; box-shadow: 0 -6px 20px rgba(0, 0, 0, .35) !important; }
+html[data-theme="dark"] #toast { background: #1f3d42; }
+
+/* light tints painted with fixed colours in style.css */
+html[data-theme="dark"] tbody tr:hover, html[data-theme="dark"] tbody tr:hover td { background: #162e33; }
+html[data-theme="dark"] .pill.off, html[data-theme="dark"] .status.cancelled { background: #1e3439; color: var(--muted); }
+html[data-theme="dark"] .composer, html[data-theme="dark"] .composer-note, html[data-theme="dark"] .pending-files { background: #0f2126; }
+html[data-theme="dark"] .banner { background: #3a3016; color: #f1d996; }
+html[data-theme="dark"] .day.past, html[data-theme="dark"] .cal-cell.out { background: #0f2126; }
+html[data-theme="dark"] .cal-cell.sel { background: #15302f; }
+html[data-theme="dark"] .appt.done { border-color: #35552c; background: #15261a; }
+html[data-theme="dark"] .appt.logged { background: #12262b; }
+html[data-theme="dark"] .colchart .col.current .bar, html[data-theme="dark"] .col.current .bar { background: repeating-linear-gradient(135deg, #5fd3c1 0 6px, #3a9e90 6px 10px); }
+html[data-theme="dark"] .avatar, html[data-theme="dark"] .tech-faces i + i { background: linear-gradient(135deg, #1d3f40, #2a5c58); color: #d3ece7; }
+html[data-theme="dark"] .day.today { background: linear-gradient(180deg, #173a3b 0, var(--surface) 120px); }
+html[data-theme="dark"] .first-day { background: linear-gradient(135deg, #173a3b 0%, #12262b 60%, #1a3020 100%); }
+html[data-theme="dark"] .alert-bar.info { background: linear-gradient(135deg, #173a3b, #152b33); border-color: #2a5560; color: var(--ink); }
+html[data-theme="dark"] .alert-bar.danger { background: linear-gradient(135deg, #3d1f1b, #331a17); border-color: #6b3128; color: #ffd2c7; }
+html[data-theme="dark"] .alert-bar.warn { background: linear-gradient(135deg, #3a2d16, #3a2220); border-color: #6b5025; color: #f6dcb0; }
+html[data-theme="dark"] .sk-line { background: linear-gradient(90deg, #1a3237 0%, #223d43 50%, #1a3237 100%); background-size: 200% 100%; }
+html[data-theme="dark"] .closing-card, html[data-theme="dark"] .quiet-card { border-color: #5a4326; background: linear-gradient(180deg, #2c2418, var(--surface) 60%); }
+html[data-theme="dark"] .attention-card { border-color: #5a2f2a; background: linear-gradient(135deg, #34201d, var(--surface)); }
+html[data-theme="dark"] .load-note.warn { background: #3a2d16; color: #f6dcb0; border-color: #6b5025; }
+html[data-theme="dark"] .outbox-bar { background: #33290f; border-color: #6b5a22; }
+html[data-theme="dark"] .msg-side { background: linear-gradient(180deg, #14292e, var(--surface) 140px); }
+html[data-theme="dark"] .msg-head, html[data-theme="dark"] .msg-compose { background: rgba(18, 38, 43, .94); }
+html[data-theme="dark"] .msg-day span { background: rgba(24, 48, 54, .95); }
+html[data-theme="dark"] .notif-ic.k-note { background: #1e3439; }
+
+/* status chips: the same hues, dark backgrounds, light text */
+html[data-theme="dark"] .tn-new, html[data-theme="dark"] .ref-received, html[data-theme="dark"] .act-flag.amber { background: #3a2d16; color: #f6cf8e; }
+html[data-theme="dark"] .tn-in_progress, html[data-theme="dark"] .ref-assigned, html[data-theme="dark"] .src-web { background: #16304a; color: #a9d0f5; }
+html[data-theme="dark"] .tn-done, html[data-theme="dark"] .ref-done, html[data-theme="dark"] .act-flag.ok, html[data-theme="dark"] .mail-sent { background: #173322; color: #9fdcb5; }
+html[data-theme="dark"] .ref-treat { background: #143532; color: #9fdccf; }
+html[data-theme="dark"] .ref-declined, html[data-theme="dark"] .src-manual { background: #1e3439; color: #b0c2c6; }
+html[data-theme="dark"] .ref-urgent, html[data-theme="dark"] .act-flag.red, html[data-theme="dark"] .mail-failed { background: #3d1f1b; color: #ffb4a3; }
+html[data-theme="dark"] .src-partner { background: #2c1f40; color: #d4bdf2; }
+
+/* login: the page is already deep teal; the card goes dark too */
+html[data-theme="dark"] .login { background: radial-gradient(110% 90% at 30% 0%, #0f5761 0%, #08343d 50%, #051f25 100%); }
+html[data-theme="dark"] .login-card { background: var(--surface); box-shadow: 0 30px 80px rgba(0, 0, 0, .5); }
+/* the home band keeps its deep teal, a shade darker so it doesn't glow */
+html[data-theme="dark"] .band { background: radial-gradient(120% 120% at 0% 0%, #0f5a63 0%, #0a3c46 55%, #062a31 100%); box-shadow: 0 12px 32px rgba(0, 0, 0, .35); }
+html[data-theme="dark"] .band .btn { background: #e9f6f3; color: #0b4f5c; }
+html[data-theme="dark"] .band .btn.ghost { background: rgba(255, 255, 255, .08); color: #fff; }
+
+/* maps: dim the street tiles a little so they don't flash white; pins and areas stay as they are */
+html[data-theme="dark"] .map { background: #1a2b30; }
+html[data-theme="dark"] .leaflet-tile-pane { filter: brightness(.78) contrast(1.05) saturate(.85); }
+html[data-theme="dark"] .leaflet-popup-content-wrapper, html[data-theme="dark"] .leaflet-popup-tip,
+html[data-theme="dark"] .leaflet-tooltip { background: var(--surface); color: var(--ink); border-color: var(--line); }
+html[data-theme="dark"] .leaflet-bar a { background: var(--surface); color: var(--ink); border-color: var(--line); }
+
+/* dialogs and the notification list sit on the surface colour already; their backdrop gets darker */
+html[data-theme="dark"] .modal-bg { background: rgba(0, 0, 0, .6); }
+
+/* print is always light */
+@media print {
+  html[data-theme="dark"] { --bg: #fff; --surface: #fff; --surface-2: #f3f6f6; --ink: #14303a; --muted: #557078; --line: #dae8e4; --line-soft: #e9f2ef; --brand: #0f7d74; --brand-ink: #0b4f5c; }
+  html[data-theme="dark"] body { background: #fff; }
+}
+
+/* the name-menu Light/Dark/Auto choice */
+.theme-row { display: flex; align-items: center; gap: 8px; padding: 6px 12px 8px; font-size: 13px; color: #a9c0d6; }
+.theme-row .seg { background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .14); margin-inline-start: auto; }
+.theme-row .seg button { color: #cfe2e6; padding: 5px 10px; font-size: 12px; }
+.theme-row .seg button.on { background: rgba(159, 220, 207, .25); color: #fff; box-shadow: none; }

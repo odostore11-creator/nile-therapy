@@ -158,7 +158,7 @@ async function partnerReportPage(main) {
         <div><dt>${t('ref.lastSession')}</dt><dd>${r.last_session ? fmtDate(r.last_session) : '—'}</dd></div>
       </dl>
       ${r.pdf_path ? `<button type="button" class="link" data-pdf="${esc(r.pdf_path)}">${icon('file')} ${esc(r.pdf_name || t('ref.pdf'))}</button>` : ''}
-    </article>`).join('') : `<div class="card empty">${t('ref.noneMine')}</div>`;
+    </article>`).join('') : `<div class="card">${emptyHtml('inbox', t('ref.noneMine'))}</div>`;
   list.querySelectorAll('[data-pdf]').forEach(b => b.onclick = () => openPdf(b.dataset.pdf));
 }
 
@@ -315,7 +315,7 @@ async function referralsPage(main) {
           ${r.status === 'new' ? `<button type="button" class="btn ghost sm" data-decline="${r.id}">${t('ref.decline')}</button>` : ''}
           ${r.status === 'closed' || r.status === 'declined' ? `<button type="button" class="btn ghost sm" data-reopen="${r.id}">${t('ref.reopen')}</button>` : ''}
         </div>
-      </article>`).join('') : `<div class="card empty">${t(state.refFilter === 'new' ? 'ref.noneNew' : 'ref.none')}</div>`;
+      </article>`).join('') : `<div class="card">${emptyHtml('inbox', t(state.refFilter === 'new' ? 'ref.noneNew' : 'ref.none'))}</div>`;
     const byId = id => all.find(r => String(r.id) === String(id));
     board.querySelectorAll('[data-pdf]').forEach(b => b.onclick = () => openPdf(b.dataset.pdf));
     board.querySelectorAll('[data-assign]').forEach(b => b.onclick = () => assignReferralModal(byId(b.dataset.assign), load));

@@ -145,7 +145,7 @@ function editSessionModal(s, onDone) {
 }
 
 function sessionRows(list, { showDoctor = true, editable = false } = {}) {
-  if (!list.length) return `<div class="empty">${t('table.empty')}</div>`;
+  if (!list.length) return emptyHtml('list', t('table.empty'));
   return `<div class="table-wrap cards"><table>
     <thead><tr><th>${t('th.date')}</th>${showDoctor ? `<th>${t('th.doctor')}</th>` : ''}<th>${t('th.patient')}</th><th>${t('th.type')}</th><th>${t('th.location')}</th><th>${t('th.min')}</th><th>${t('th.notes')}</th>${editable ? '<th></th>' : ''}</tr></thead>
     <tbody>${list.map(s => `<tr${editable ? ' class="row-link"' : ''}>
@@ -256,7 +256,7 @@ async function doctorPortal(main) {
       <p class="muted small">${t('today.closingHelp')}</p>${open.map(a => row(a, { showDate: true })).join('')}</section>` : '';
     $('todaylist').innerHTML = (savedAt ? `<p class="saved-copy small">${icon('warn')} ${t('today.savedCopy', { time: new Date(savedAt).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) })}</p>` : '')
       + (now.length ? now.map(a => row(a)).join('')
-      : `<div class="empty friendly small-empty"><span class="big" aria-hidden="true">${icon('sun')}</span><p>${t('today.none')}</p></div>`);
+      : `<div class="small-art">${emptyHtml('today', t('today.none'))}</div>`);
     countUp($('b-today'), now.length); countUp($('b-soon'), soon.length);
     $('next').innerHTML = nextVisitCard(now, soon, queued);
     $('soon').innerHTML = soon.length ? `<h3 class="sub-title">${t('today.soon')}</h3>${soon.map(a => row(a, { showDate: true })).join('')}` : '';
@@ -271,7 +271,7 @@ async function doctorPortal(main) {
     $('count').textContent = t(allSessions ? 'portal.total' : 'today.last30', { n: sessions.length });
     $('older').hidden = allSessions;
     $('mine').innerHTML = sessions.length ? sessionRows(sessions, { showDoctor: false, editable: true })
-      : `<div class="empty friendly"><span class="big" aria-hidden="true">${icon('note')}</span><p>${t('portal.empty')}</p></div>`;
+      : emptyHtml('list', t('portal.empty'));
     main.querySelectorAll('#mine [data-edit]').forEach(b => b.onclick = () => editSessionModal(sessions.find(x => x.id == b.dataset.edit), refresh));
   };
   // Sessions first (quick), so a done visit can offer "Edit session"; visits still show if sessions fail.
@@ -363,7 +363,7 @@ async function sessionsPage(main) {
             <a class="btn ghost sm" href="#/doctors/${id}">${t('sessions.profile')}</a>
           </div>
           ${sessionRows(list, { showDoctor: false, editable: true })}
-        </section>`).join('') : `<div class="card empty">${t('sessions.noMatch')}</div>`;
+        </section>`).join('') : `<div class="card">${emptyHtml('search', t('sessions.noMatch'))}</div>`;
     }
     main.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => editSessionModal(sessions.find(s => s.id == b.dataset.edit), load));
   };

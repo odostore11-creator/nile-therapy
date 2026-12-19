@@ -116,7 +116,7 @@ async function inboxPage(main) {
           ${kind === 'ref' ? `<button type="button" class="btn ghost sm" data-decline>${t('ref.decline')}</button>` : `<button type="button" class="btn ghost sm" data-cancel>${t('inbox.cancel')}</button>`}</div>
       </article>`;
     };
-    box.innerHTML = !items.length ? `<div class="card empty">${icon('check')} ${t('inbox.empty')}</div>` : `
+    box.innerHTML = !items.length ? `<div class="card">${emptyHtml('inbox', t('inbox.empty'))}</div>` : `
       ${urgent.length ? `<h2 class="ib-h">${t('inbox.urgent', { n: urgent.length })}</h2><div class="inbox-grid">${urgent.map(card).join('')}</div>` : ''}
       ${waiting.length ? `<h2 class="ib-h muted">${t('inbox.waiting', { n: waiting.length })}</h2><p class="muted small">${t('inbox.waitingHelp')}</p><div class="inbox-grid">${waiting.map(card).join('')}</div>` : ''}`;
     let doctors = null, areas = null;
@@ -150,8 +150,8 @@ async function refreshInboxBadge() {
     ]);
     n = reqs.filter(needsFounders).length + (refs.count || 0);
   } catch { return; }
-  document.querySelectorAll('.nav[href="#/inbox"] .nav-badge').forEach(b => b.remove());
-  if (n) document.querySelectorAll('.nav[href="#/inbox"]').forEach(a => a.insertAdjacentHTML('beforeend', `<span class="nav-badge red">${n}</span>`));
+  document.querySelectorAll('.nav[href="#/inbox"] .nav-badge, .tab[href="#/inbox"] .nav-badge').forEach(b => b.remove());
+  if (n) document.querySelectorAll('.nav[href="#/inbox"], .tab[href="#/inbox"]').forEach(a => a.insertAdjacentHTML('beforeend', `<span class="nav-badge red">${n}</span>`));
 }
 
 // ---------- founders: money ----------
