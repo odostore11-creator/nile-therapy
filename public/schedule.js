@@ -45,6 +45,7 @@ async function saveAppointment(id, b, doctorId) {
   p.patient_name = cleanName(p.patient_name);
   p.patient_id = await ensurePatient(b);
   if (doctorId) p.doctor_id = doctorId;
+  if ('zone_code' in b) p.zone_code = b.zone_code || null;
   if (id) {
     const rows = check(await sb.from('appointments').update(p).eq('id', id).select('id'));
     if (!rows.length) throw new Error(t('err.notAllowed'));
@@ -78,6 +79,7 @@ function bookVisitModal(onDone, { doctors, appt } = {}) {
       <div class="actions"><button type="button" class="btn ghost" data-close>${t('common.cancel')}</button><button class="btn">${t(appt ? 'common.save' : 'sched.bookBtn')}</button></div></form>`, (m, close) => {
     const form = m.querySelector('form'); wireTypePick(form);
     if (!appt) wireDraft(form, 'book');
+    if (founder) loadZones().then(z => form.querySelector('.error').insertAdjacentHTML('beforebegin', zoneFieldHtml(z, appt?.zone_code)));
     // How busy is this doctor that day? (5-a-day rule, and a clash with another visit's time.)
     const note = document.createElement('div'); note.className = 'load-note'; note.setAttribute('aria-live', 'polite');
     form.querySelector('.grid3').after(note);

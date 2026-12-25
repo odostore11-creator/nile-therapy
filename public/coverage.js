@@ -36,6 +36,42 @@ function makeMap(el, { center = [30.06, 31.3], zoom = 10 } = {}) {
 const toLatLngs = coords => coords.map(([lng, lat]) => [lat, lng]);
 const pinIcon = (color, mark = '') => L.divIcon({ className: 'pin', html: `<span style="background:${color}">${mark}</span>`, iconSize: [22, 22], iconAnchor: [11, 11] });
 
+// ---------- coverage zones (the company's fixed list; shapes are approximate) ----------
+// A failed load returns [] so the map and assigning still work without zones.
+let zoneCache = null;
+async function loadZones() {
+  if (zoneCache) return zoneCache;
+  try { return (zoneCache = check(await sb.from('coverage_zones').select('*').order('sort'))); } catch { return []; }
+}
+const zoneText = (ar, en) => (LANG === 'ar' ? ar : en);
+const zonesByRegion = zones => zones.reduce((m, z) => ((m[z.region] ??= []).push(z), m), {});
+function zoneFieldHtml(zones, selected) {
+  if (!zones.length) return '';
+  return `<label>${zoneText('المنطقة', 'Area')}<select name="zone_code"><option value="">${zoneText('اختر المنطقة', 'Choose the area')}</option>${Object.entries(zonesByRegion(zones)).map(([region, list]) =>
+    `<optgroup label="${esc(region)}">${list.map(z => `<option value="${esc(z.code)}" ${z.code === selected ? 'selected' : ''}>${esc(`${z.code} · ${z.name} (${z.areas})`)}</option>`).join('')}</optgroup>`).join('')}</select></label>`;
+}
+// Adds the zones to the map (with an on/off switch) and lists them; tapping one zooms to it.
+async function showZones(map, box) {
+  const zones = await loadZones();
+  if (!zones.length) return;
+  const group = L.layerGroup().addTo(map), shapes = new Map();
+  for (const z of zones) {
+    if (!z.shape) continue;
+    shapes.set(z.code, L.geoJSON({ type: 'MultiPolygon', coordinates: z.shape }, { style: { color: z.independent ? '#7a4fa3' : '#0b4f5c', weight: 1, dashArray: '4 4', fillOpacity: 0.04 } })
+      .bindTooltip(`<bdi>${esc(z.code + ' · ' + z.name)}</bdi>`, { sticky: true }).addTo(group));
+  }
+  L.control.layers(null, { [zoneText('المناطق', 'Zones')]: group }, { collapsed: false }).addTo(map);
+  box.innerHTML = `<h2 class="card-title">${zoneText('مناطق التغطية', 'Coverage zones')}</h2>${Object.entries(zonesByRegion(zones)).map(([region, list]) =>
+    `<details><summary dir="auto">${esc(region)} (${list.length})</summary>${list.map(z => `<p class="small" dir="rtl"><button type="button" class="link" data-zone="${esc(z.code)}">${esc(z.code + ' · ' + z.name)}</button><br><span class="muted">${esc(z.areas)}</span></p>`).join('')}</details>`).join('')}`;
+  box.querySelectorAll('[data-zone]').forEach(b => b.onclick = () => {
+    const s = shapes.get(b.dataset.zone);
+    if (!s) return;
+    if (!map.hasLayer(group)) group.addTo(map);
+    map.fitBounds(s.getBounds(), { maxZoom: 13 });
+    s.openTooltip(s.getBounds().getCenter());
+  });
+}
+
 // ---------- data ----------
 // A doctor can have several areas. All of one doctor's areas share one color.
 const listAreas = async () => check(await sb.from('doctor_areas').select('id, doctor_id, name, coords, color').order('id'));
@@ -137,7 +173,7 @@ async function coveragePage(main) {
     <div class="cov-grid">
       <section class="card map-card"><div class="map-search"><input id="mapsearch" type="search" dir="auto" enterkeyhint="search" placeholder="${esc(t('cov.searchPlace'))}" aria-label="${esc(t('cov.searchPlace'))}"><div class="search-results" id="mapresults" role="listbox"></div></div><div class="drawbar" id="drawbar" hidden></div><div id="map" class="map" role="region" aria-label="${esc(t('cov.title'))}"></div>
         <div class="map-legend"><span><i class="check">✓</i>${t('cov.legend.done')}</span><span><i style="background:${REQ_COLORS.waiting}"></i>${t('cov.legend.waiting')}</span><span><i style="background:${REQ_COLORS.founders}"></i>${t('cov.legend.founders')}</span><span><i class="dot"></i>${t('map.legendLogged', { n: LOGGED_DAYS })}</span></div></section>
-      <aside class="card cov-side"><h2 class="card-title">${t('cov.areas')}</h2><p class="muted small">${t('cov.areasSub')}</p><div id="doclist"></div></aside>
+      <aside class="card cov-side"><h2 class="card-title">${t('cov.areas')}</h2><p class="muted small">${t('cov.areasSub')}</p><div id="doclist"></div><div id="zonelist"></div></aside>
     </div>
     <section class="card cov-requests">
       <div class="seg" role="group" aria-label="${esc(t('cov.requests'))}">
@@ -150,6 +186,7 @@ async function coveragePage(main) {
   const $ = id => main.querySelector('#' + id);
   try { await loadLeaflet(); } catch (err) { $('map').innerHTML = `<div class="empty">${esc(err.message)}</div>`; return; }
   const map = makeMap($('map'));
+  showZones(map, $('zonelist'));
   wireAddressSearch($('mapsearch'), $('mapresults'), x => { map.setView([x.lat, x.lng], 15); $('mapsearch').blur(); });
   const areaLayer = L.layerGroup().addTo(map), sessLayer = L.layerGroup().addTo(map), reqLayer = L.layerGroup().addTo(map);
   let doctors = [], areas = [], requests = [], logged = [], names = new Map(), drawing = null;
@@ -384,6 +421,7 @@ async function assignModal(r, doctors, areas, onDone) {
     listAppointments({ from: r.preferred_date, to: r.preferred_date, statuses: ['planned', 'done'] }),
     listSessions({ from: r.preferred_date, to: r.preferred_date })]); } catch { /* counts just show 0 */ }
   const moving = r.status !== 'open';
+  const zones = await loadZones();
   const linked = new Set(appts.map(a => a.session_id).filter(Boolean));
   const load = id => appts.filter(a => a.doctor_id === id).length + sess.filter(s => s.doctor_id === id && !linked.has(s.id)).length;
   const rows = doctors.filter(d => d.active && d.id !== (moving ? r.assigned_doctor_id : null)).map(d => {
@@ -395,6 +433,7 @@ async function assignModal(r, doctors, areas, onDone) {
   modal(`<h2>${t(moving ? 'cov.reassignTitle' : 'cov.assignTitle', { name: esc(r.patient_name) })}</h2>
     ${moving ? `<p class="small" dir="auto">${t('cov.reassignNow', { name: `<bdi>${esc(now)}</bdi>` })}</p>` : ''}
     <p class="muted small">${t('cov.assignHelp', { date: fmtDay(r.preferred_date, { weekday: 'long', day: 'numeric', month: 'long' }), limit: DAILY_LIMIT })}</p>
+    ${zoneFieldHtml(zones, r.zone_code)}
     <div class="assign-list">${rows.map(({ d, n, km }) => `<button type="button" class="assign-row ${n >= DAILY_LIMIT ? 'full' : ''}" data-doc="${d.id}">
       <b dir="auto">${esc(d.full_name)}${d.role === 'admin' ? ` <span class="pill">${t('role.founder')}</span>` : ''}</b><span class="small muted">${km != null ? t('cov.kmAway', { km: Math.round(km) }) : d.role === 'admin' ? '' : t('cov.noArea')}</span>
       <span class="load ${n >= DAILY_LIMIT ? 'full' : ''}"><bdi dir="ltr">${n} / ${DAILY_LIMIT}</bdi></span></button>`).join('')}</div>
@@ -402,9 +441,13 @@ async function assignModal(r, doctors, areas, onDone) {
     m.querySelectorAll('[data-doc]').forEach(b => b.onclick = async () => {
       const row = rows.find(x => x.d.id === b.dataset.doc);
       const over = row.n >= DAILY_LIMIT;
+      const zone = m.querySelector('[name="zone_code"]')?.value;
+      if (zones.length && !zone) { m.querySelector('.error').textContent = zoneText('اختر المنطقة أولاً', 'Choose the area first'); return; }
       if (!await confirmAction({ title: t(moving ? 'cov.reassignQ' : 'cov.assignQ', { patient: r.patient_name, name: row.d.full_name }), message: over ? t('cov.overLimit', { n: row.n }) : '',
         confirm: t(moving ? 'cov.reassign' : 'cov.assign'), danger: over })) return;
-      try { await callRpc('assign_patient_request', { req_id: r.id, doc: row.d.id }); close(); toast(t(moving ? 'cov.reassigned' : 'cov.assigned')); await onDone(); }
+      try { await callRpc('assign_patient_request', { req_id: r.id, doc: row.d.id });
+        if (zone) await callRpc('set_request_zone', { req_id: r.id, zone }).catch(e => toast(e.message));
+        close(); toast(t(moving ? 'cov.reassigned' : 'cov.assigned')); await onDone(); }
       catch (err) { m.querySelector('.error').textContent = err.message; }
     });
   });
