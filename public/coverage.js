@@ -57,8 +57,9 @@ async function showZones(map, box) {
   const group = L.layerGroup().addTo(map), shapes = new Map();
   for (const z of zones) {
     if (!z.shape) continue;
-    shapes.set(z.code, L.geoJSON({ type: 'MultiPolygon', coordinates: z.shape }, { style: { color: z.independent ? '#7a4fa3' : '#0b4f5c', weight: 1, dashArray: '4 4', fillOpacity: 0.04 } })
-      .bindTooltip(`<bdi>${esc(z.code + ' · ' + z.name)}</bdi>`, { sticky: true }).addTo(group));
+    shapes.set(z.code, L.geoJSON({ type: 'MultiPolygon', coordinates: z.shape }, { style: { color: '#a67c00', weight: 1.5, fillColor: '#e0b84c', fillOpacity: 0.28 } })
+      .bindTooltip(`<b style="color:#7a5a00">${esc(z.code)}</b>`, { permanent: true, direction: 'center' })
+      .bindPopup(`<bdi>${esc(z.code + ' · ' + z.name)}</bdi><br><span dir="auto">${esc(z.areas)}</span>`).addTo(group));
   }
   L.control.layers(null, { [zoneText('المناطق', 'Zones')]: group }, { collapsed: false }).addTo(map);
   box.innerHTML = `<h2 class="card-title">${zoneText('مناطق التغطية', 'Coverage zones')}</h2>${Object.entries(zonesByRegion(zones)).map(([region, list]) =>
@@ -68,7 +69,7 @@ async function showZones(map, box) {
     if (!s) return;
     if (!map.hasLayer(group)) group.addTo(map);
     map.fitBounds(s.getBounds(), { maxZoom: 13 });
-    s.openTooltip(s.getBounds().getCenter());
+    s.openPopup(s.getBounds().getCenter());
   });
 }
 
