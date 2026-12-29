@@ -30,7 +30,7 @@ const initials = name => String(name || '?').replace(/^(Dr\.?|د\.)\s*/i, '').sp
 const today = () => new Date().toLocaleDateString('en-CA'); // local date, YYYY-MM-DD
 const fmtDate = d => d ? new Date(d + 'T00:00:00').toLocaleDateString(LANG === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
 const typeClass = v => /home/i.test(v) ? 'home' : /online/i.test(v) ? 'online' : '';
-const typeLabel = v => (SESSION_TYPES.includes(v) ? t('type.' + v) : v);
+const typeLabel = v => (STRINGS.en['type.' + v] ? t('type.' + v) : v);
 const langButton = (cls = '') => `<button type="button" class="lang-btn ${cls}" data-lang title="${esc(t('lang.switchLabel'))}" lang="${LANG === 'ar' ? 'en' : 'ar'}">${t('lang.switch')}</button>`;
 function wireLangButtons() {
   document.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => { setLang(LANG === 'ar' ? 'en' : 'ar'); render(); });
@@ -390,22 +390,6 @@ async function updateDoctor(id, b) {
     phone: String(b.phone || '').trim(), area: String(b.area || '').trim(), availability: String(b.availability || '').trim().slice(0, 120), bio: String(b.bio || '').trim(), active: !!b.active,
   }).eq('id', id).eq('role', 'doctor').select('id'));
   if (!rows.length) throw new Error(t('err.notAllowed'));
-}
-
-function csvCell(v) {
-  const s = v == null ? '' : String(v);
-  const risky = /^[=+\-@]/.test(s); // stop Excel from running formulas
-  return /[",\n\r]/.test(s) || risky ? `"${(risky ? "'" : '') + s.replace(/"/g, '""')}"` : s;
-}
-async function downloadCsv(filters) {
-  const rows = await listSessions(filters);
-  const cols = ['session_date', 'session_time', 'doctor_name', 'patient_name', 'session_type', 'location', 'location_url', 'duration_min', 'notes', ...(isFounder() ? ['price', 'commission'] : []), 'created_at'];
-  const csv = '\uFEFF' + [cols.join(','), ...rows.map(r => cols.map(c => csvCell(r[c])).join(','))].join('\r\n');
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  a.download = `nile-therapy-sessions-${today()}.csv`;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
 function toast(msg) {

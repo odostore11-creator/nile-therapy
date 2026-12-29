@@ -311,7 +311,7 @@ async function sessionsPage(main) {
   main.innerHTML = `
     <div class="head">
       <div><h1>${t('sessions.title')}</h1><p class="muted">${t('sessions.sub')}</p></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="add">${t('sessions.add')}</button><button class="btn" id="csv">${t('sessions.csv')}</button></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="add">${t('sessions.add')}</button><button class="btn" id="excel" disabled>${t('sessions.excel')}</button></div>
     </div>
     <div class="stats" id="stats"></div>
     <div class="toolbar">
@@ -328,18 +328,24 @@ async function sessionsPage(main) {
   setView();
 
   const filters = () => ({ q: f('q').value, doctorId: f('doc').value || null, from: f('from').value, to: f('to').value });
-  f('csv').onclick = async () => {
-    f('csv').disabled = true;
-    try { await downloadCsv(filters()); } catch (err) { toast(err.message); }
-    f('csv').disabled = false;
-  };
+  // Export exactly the visible filter result, synchronously within the user's click.
+  const excel = f('excel');
   let loadNo = 0;
   const load = async () => {
-    const mine = ++loadNo; // ignore slow, out-of-date responses while typing
+    const mine = ++loadNo;
+    excel.disabled = true;
     let sessions;
     try { sessions = await listSessions(filters()); }
-    catch (err) { f('list').innerHTML = `<div class="card empty">${esc(err.message)}</div>`; return; }
+    catch (err) {
+      if (mine === loadNo) f('list').innerHTML = `<div class="card empty">${esc(err.message)}</div>`;
+      return;
+    }
     if (mine !== loadNo) return;
+    excel.disabled = !sessions.length;
+    excel.onclick = () => {
+      try { excelExport.sessions(sessions); }
+      catch { toast(t('excel.error')); }
+    };
     const month = today().slice(0, 7);
     const thisMonth = sessions.filter(s => s.session_date.startsWith(month)).length;
     const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
@@ -367,7 +373,7 @@ async function sessionsPage(main) {
     }
     main.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => editSessionModal(sessions.find(s => s.id == b.dataset.edit), load));
   };
-  let timer; f('q').oninput = () => { clearTimeout(timer); timer = setTimeout(load, 250); };
+  let timer; f('q').oninput = () => { ++loadNo; excel.disabled = true; clearTimeout(timer); timer = setTimeout(load, 250); };
   ['doc', 'from', 'to'].forEach(id => f(id).onchange = () => { f('rangehint').hidden = true; load(); });
   f('alltime').onclick = () => { f('from').value = ''; f('rangehint').hidden = true; load(); };
   main.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { state.sessionsView = b.dataset.view; setView(); load(); });

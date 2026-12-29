@@ -205,7 +205,7 @@ function wireReminders(root, doctors) {
 async function reportPage(main, arg) {
   const td = today();
   const ym = /^\d{4}-\d{2}$/.test(arg || '') ? arg : td.slice(0, 7);
-  const start = ym + '-01', end = monthEnd(ym), prev = shiftMonth(ym, -1);
+  const start = ym + '-01', end = ym === td.slice(0, 7) ? td : monthEnd(ym), prev = shiftMonth(ym, -1);
   main.innerHTML = skeleton('page');
   let doctors, all, firsts;
   try {
@@ -216,7 +216,7 @@ async function reportPage(main, arg) {
 
   const m = inRange(all, start, end);
   // For the current (unfinished) month, compare with last month up to the same day.
-  const partial = ym === td.slice(0, 7);
+  const partial = end !== monthEnd(ym);
   const pEnd = partial ? [addDays(prev + '-01', daysBetween(start, td)), monthEnd(prev)].sort()[0] : monthEnd(prev);
   const p = inRange(all, prev + '-01', pEnd);
   // Same patient key as the database: the patient's id, or the cleaned-up name for old rows.
@@ -237,26 +237,56 @@ async function reportPage(main, arg) {
   });
   const monthName = toUTC(start).toLocaleDateString(locale(), { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
+  // Use the same period boundaries, unique patient keys and figures in HTML and Excel.
+  const period = (first, last) => last === monthEnd(first.slice(0, 7))
+    ? fmtDay(first, { month: 'long', year: 'numeric' }) : first === last ? fmtDate(last) : t('rep.range', { from: fmtDay(first, { day: 'numeric', month: 'short' }), to: fmtDate(last) });
+  const current = period(start, end), previous = period(prev + '-01', pEnd);
+  const beforePatients = new Set(p.map(pkey)).size;
+  const countDoctors = list => new Set(list.map(s => s.doctor_id)).size;
+  const average = (n, people) => people ? n / people : null;
+  const metrics = [
+    [t('rep.sessions'), m.length, p.length],
+    [t('rep.patients'), patients.size, beforePatients],
+    [t('rep.hours'), hours, p.reduce((a,s) => a + (s.duration_min || 0), 0) / 60],
+    [t('rep.activeDoctors'), countDoctors(m), countDoctors(p)],
+    [t('rep.perPatient'), average(m.length, patients.size), average(p.length, beforePatients)],
+  ];
+  const headline = !m.length ? t('rep.empty', { month: monthName }) :
+    t(!p.length ? 'rep.first' : m.length === p.length ? 'rep.flat' : m.length > p.length ? 'rep.more' : 'rep.less',
+      { count: fmtNum(m.length), before: fmtNum(p.length), pct: fmtNum(Math.abs(m.length - p.length) * 100 / (p.length || 1)) });
+  const high = Math.max(...days.map(d => d.value));
+  const peaks = days.filter(d => d.value === high);
+  const peak = !high ? '' : peaks.length === 1
+    ? t('rep.peak', { count: high, date: fmtDate(addDays(start, days.indexOf(peaks[0]))) })
+    : t('rep.tied', { count: high, days: peaks.length });
+  const missing = m.filter(s => s.duration_min == null).length;
+  const note = missing ? t('rep.missing', { count: missing }) : '';
+  const comparison = t('rep.compare', { current, previous });
+  const report = { current, previous, metrics, headline, note, peak, monthName, newCount: newPatients.length };
+  const metricHtml = ([label, value, before]) => {
+    const prior = before == null ? '' : `<span class="rep-diff">${t('rep.was', { n: fmtNum(before) })}</span>`;
+    return kpi(value == null ? '—' : fmtNum(value), label, prior);
+  };
+
   main.innerHTML = `
-    <div class="head no-print">
-      <div><h1>${t('rep.title')}</h1><p class="muted">${t('rep.sub')}</p></div>
-      <div class="rep-tools">
-        <div class="field"><label for="month">${t('rep.month')}</label><input id="month" type="month" value="${ym}" max="${td.slice(0, 7)}"></div>
-        <button class="btn ghost" id="csv">${t('rep.csv')}</button><button class="btn" id="print">${t('rep.print')}</button>
-      </div>
+    <div class="rep-tools no-print">
+      <div class="field"><label for="month">${t('rep.month')}</label><input id="month" type="month" value="${ym}" max="${td.slice(0, 7)}"></div>
+      <button class="btn ghost" id="excel">${t('rep.excel')}</button><button class="btn" id="print">${t('rep.print')}</button>
     </div>
     <article class="report card">
-      <header class="rep-head"><span class="rep-mark"><img src="logo-mark.png" alt="" width="44" height="44"></span><div class="rep-titles"><p class="rep-kicker"><b>Nile Therapy</b> · niletherapy.org</p><h2>${t('rep.heading', { month: monthName })}</h2>
-        <p class="muted small">${t('rep.generated', { date: fmtDay(td, { day: 'numeric', month: 'long', year: 'numeric' }), name: state.user.full_name })}</p></div></header>
-      <div class="stats rep-kpis">
-        ${kpi(m.length, t('rep.sessions'), delta(m.length, p.length, partial ? t('ov.vsBefore') : t('rep.vsPrev')))}
-        ${kpi(patients.size, t('rep.patients'))}
-        ${kpi(newPatients.length, t('rep.newPatients'))}
-        ${kpi(fmtNum(hours), t('rep.hours'))}
-        ${kpi(`<bdi dir="ltr">${rows.filter(r => r.n).length} / ${doctors.filter(d => d.active && d.role === 'doctor').length}</bdi>`, t('rep.activeDoctors'))}
-      </div>
-      ${m.length ? '' : `<p class="empty-note">${t('rep.empty', { month: esc(monthName) })}</p>`}
-      <h3 class="rep-section">${t('rep.byDoctor')}</h3>
+      <header class="rep-head"><span class="rep-mark"><img src="logo-mark.png" alt="" width="44" height="44"></span>
+        <div class="rep-titles"><p class="rep-kicker" dir="ltr"><b>Nile Therapy</b> · niletherapy.org</p>
+          <h1>${t('rep.title')} · ${monthName}</h1>
+          <p class="muted small">${t('rep.generated', { date: fmtDate(td), name: esc(state.user.full_name) })}</p></div>
+      </header>
+      <section class="rep-insight">
+        <h2>${headline}</h2><p class="muted">${comparison}</p>
+        <div class="stats rep-kpis">${metrics.map(metricHtml).join('')}${kpi(newPatients.length, t('rep.newPatients'), patients.size ? t('rep.share', { n: pctOf(newPatients.length, patients.size) }) : '')}</div>
+        ${note ? `<p class="muted small">${note}</p>` : ''}
+      </section>
+      ${m.length ? `<section class="rep-trend"><h2 class="rep-section">${t('rep.daily')}</h2>
+        <p class="small muted">${peak}</p>${columnChart(days, t('rep.daily'))}</section>` : ''}
+      <h2 class="rep-section">${t('rep.byDoctor')}</h2>
       <div class="table-wrap"><table class="rep-table"><thead><tr><th>${t('th.doctor')}</th><th>${t('rep.sessions')}</th><th>${t('rep.patients')}</th><th>${t('rep.hours')}</th>
         ${TYPE_ORDER.map(k => `<th>${esc(typeLabel(k))}</th>`).join('')}<th>${t('profile.last')}</th></tr></thead><tbody>
         ${rows.map(r => `<tr><td dir="auto">${esc(r.d.full_name)}${r.d.active ? '' : ` <span class="pill off">${t('doctors.inactive')}</span>`}</td><td><b>${r.n}</b></td><td>${r.patients}</td><td>${fmtNum(r.hours)}</td>
@@ -264,30 +294,20 @@ async function reportPage(main, arg) {
         <tr class="total"><td>${t('rep.total')}</td><td><b>${m.length}</b></td><td>${patients.size}</td><td>${fmtNum(hours)}</td>
           ${TYPE_ORDER.map(k => `<td>${m.filter(s => s.session_type === k).length}</td>`).join('')}<td></td></tr>
       </tbody></table></div>
+      <p class="rep-note small muted">${t('rep.unique')}</p>
       <div class="rep-cols">
-        <section><h3 class="rep-section">${t('ov.types')}</h3>${typeSplit(m)}</section>
-        <section><h3 class="rep-section">${t('ov.areas')}</h3>${barList(topAreas(m, 6), t('ov.noData'))}</section>
+        <section><h2 class="rep-section">${t('ov.types')}</h2>${typeSplit(m)}</section>
+        <section><h2 class="rep-section">${t('ov.areas')}</h2>${barList(topAreas(m, 6), t('ov.noData'))}</section>
       </div>
-      <h3 class="rep-section">${t('rep.daily')}</h3>${columnChart(days, t('rep.daily'))}
-      ${newPatients.length ? `<h3 class="rep-section">${t('rep.newList')}</h3><div class="chips">${newPatients.map(n => `<span class="chip"><bdi>${esc(n)}</bdi></span>`).join('')}</div>` : ''}
+
+      ${newPatients.length ? `<h2 class="rep-section">${t('rep.newList')}</h2><div class="chips">${newPatients.map(n => `<span class="chip"><bdi>${esc(n)}</bdi></span>`).join('')}</div>` : ''}
       <footer class="rep-foot"><span>${t('rep.footer')}</span><span dir="ltr">niletherapyport.site</span></footer>
     </article>`;
 
   main.querySelector('#month').onchange = e => { if (e.target.value) location.hash = `#/report/${e.target.value}`; };
   main.querySelector('#print').onclick = () => window.print();
-  main.querySelector('#csv').onclick = () => {
-    const head = [t('th.doctor'), t('rep.sessions'), t('rep.patients'), t('rep.hours'), ...TYPE_ORDER.map(typeLabel), t('profile.last')];
-    const lines = [[t('rep.heading', { month: monthName })], [], head,
-      ...rows.map(r => [r.d.full_name, r.n, r.patients, r.hours.toFixed(1), ...r.types, r.last]),
-      [t('rep.total'), m.length, patients.size, hours.toFixed(1), ...TYPE_ORDER.map(k => m.filter(s => s.session_type === k).length), ''],
-      [], [t('rep.allSessions')],
-      ['session_date', 'session_time', 'doctor_name', 'patient_name', 'session_type', 'location', 'location_url', 'duration_min', 'notes'],
-      ...m.map(s => [s.session_date, s.session_time, s.doctor_name, s.patient_name, s.session_type, s.location, s.location_url || '', s.duration_min ?? '', s.notes])];
-    const csv = '﻿' + lines.map(l => l.map(csvCell).join(',')).join('\r\n');
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    a.download = `nile-therapy-report-${ym}.csv`;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  main.querySelector('#excel').onclick = () => {
+    try { excelExport.report(ym, rows, m, patients.size, hours, report); }
+    catch { toast(t('excel.error')); }
   };
 }
