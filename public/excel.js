@@ -189,10 +189,12 @@ const excelExport = (() => {
   // that display a chart before resolving references to the worksheet.
   const drawingNs = 'http://schemas.openxmlformats.org/drawingml/2006';
   function drawing(charts) {
+    // Leave C clear in RTL so chart rounding cannot hide session counts in B.
+    const rtl = LANG === 'ar';
     const anchor = (col, row) => `<xdr:col>${col}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${row}</xdr:row><xdr:rowOff>0</xdr:rowOff>`;
     return `<xdr:wsDr xmlns:xdr="${drawingNs}/spreadsheetDrawing" xmlns:a="${drawingNs}/main">
-      ${charts.map((c,i) => `<xdr:twoCellAnchor editAs="oneCell">
-        <xdr:from>${anchor(2, c.top)}</xdr:from><xdr:to>${anchor(8, c.bottom)}</xdr:to>
+      ${charts.map((c,i) => `<xdr:twoCellAnchor editAs="${rtl ? 'twoCell' : 'oneCell'}">
+        <xdr:from>${anchor(rtl ? 3 : 2, c.top)}</xdr:from><xdr:to>${anchor(8, c.bottom)}</xdr:to>
         <xdr:graphicFrame macro="">
           <xdr:nvGraphicFramePr><xdr:cNvPr id="${i+2}" name="${xml(c.name)}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>
           <xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm>

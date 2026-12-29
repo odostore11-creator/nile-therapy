@@ -68,6 +68,9 @@ for (const lang of ['ar','en']) {
   assert.equal(rtlCell(overview,'C5'),false);
   const drawing = fflate.strFromU8(parts['xl/drawings/drawing1.xml']);
   assert.equal(drawing.match(/<xdr:twoCellAnchor /g).length,3);
+  const anchors = [...drawing.matchAll(/<xdr:twoCellAnchor editAs="(\w+)">\s*<xdr:from><xdr:col>(\d+)<\/xdr:col>/g)];
+  assert.deepEqual(anchors.map(m => [m[1],Number(m[2])]),
+    Array(3).fill(lang === 'ar' ? ['twoCell',3] : ['oneCell',2]));
   for (const [n,col,length] of [[1,'B',2],[2,'C',3],[3,'H',1]]) {
     const chart = fflate.strFromU8(parts['xl/charts/chart' + n + '.xml']);
     const [,column,start,end] = chart.match(/<c:val>.*?!\$([A-H])\$(\d+):\$[A-H]\$(\d+)/s);
