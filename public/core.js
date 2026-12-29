@@ -97,6 +97,15 @@ const normalizeSession = s => ({
   doctor_name: s.doctor?.full_name || '',
   doctor_username: s.doctor?.username || '',
 });
+// Callers must supply a stable order with a unique final key.
+async function allPages(query) {
+  const rows = [];
+  for (let start = 0; ; start += 1000) {
+    const page = check(await query().range(start, start + 999));
+    rows.push(...page);
+    if (page.length < 1000) return rows;
+  }
+}
 async function listSessions({ doctorId, from, to, q } = {}) {
   const term = String(q || '').replace(/["\\,()]/g, ' ').trim().slice(0, 100);
   const out = [];
@@ -163,16 +172,27 @@ async function addSession(b, doctorId) {
   if (!doctorId) throw new Error(t('err.pickDoctor'));
   const s = sessionPayload(b);
   checkFees(b);
+  const owner = state.user.id;
   s.patient_id = await ensurePatient(b);
+  if (state.user?.id !== owner) throw new Error(t('err.login'));
+  b.patient_id = s.patient_id;
   const row = { ...s, doctor_id: doctorId, client_ref: b.client_ref || newRef() };
-  const { data, error } = await sb.from('sessions').insert(row).select('id').maybeSingle();
-  if (error?.code === '23505') return { linkedVisit: false, duplicate: true }; // already stored (retry)
+  // Founder fees and the visit commit together. Replaying the same form is idempotent.
+  const result = isFounder()
+    ? await sb.rpc('record_founder_session', { entry: row, price_input: feeNum(b.fee_price), commission_input: feeNum(b.fee_commission) })
+    : await sb.from('sessions').insert(row).select('id').maybeSingle();
+  if (state.user?.id !== owner) throw new Error(t('err.login'));
+  let { data, error } = result;
+  if (!isFounder() && error?.code === '23505') {
+    data = check(await sb.from('sessions').select('id').eq('client_ref', row.client_ref).eq('doctor_id', doctorId).maybeSingle());
+    if (data) error = null;
+  }
   if (error) throw Object.assign(new Error(friendly(error)), { network: isNetworkError(error) });
-  // A price typed in the form wins; left empty, the database's default price (fee_defaults) stays.
-  if (data && (String(b.fee_price ?? '').trim() || String(b.fee_commission ?? '').trim())) await saveFee(data.id, b);
-  const linked = data ? check(await sb.from('appointments').select('id').eq('session_id', data.id)) : [];
+  if (!data?.id) throw new Error(t('err.invalid'));
   patientCache.stale = true;
-  return { linkedVisit: linked.length > 0 };
+  // A failed optional lookup must never turn a committed insert into a failed save.
+  const linked = await sb.from('appointments').select('id').eq('session_id', data.id).then(r => r.data, () => null);
+  return { linkedVisit: !!linked?.length };
 }
 async function updateSession(id, b) {
   const s = sessionPayload(b);
@@ -188,12 +208,20 @@ async function updateSession(id, b) {
 // patients they added or treat (database rule). The list is cached and refreshed when needed.
 const cleanName = v => String(v || '').trim().replace(/\s+/g, ' ');
 const nameKey = v => cleanName(v).toLowerCase();
-const patientCache = { list: null, stale: true, at: 0 };
+const patientCache = { owner: null, list: null, stale: true, at: 0 };
+function patientScope() {
+  const owner = state.user?.id;
+  if (patientCache.owner !== owner) Object.assign(patientCache, { owner, list: null, stale: true, at: 0 });
+  return owner;
+}
 async function listPatients(force = false) {
+  const owner = patientScope();
+  if (!owner) return [];
   if (!force && patientCache.list && !patientCache.stale && Date.now() - patientCache.at < 120000) return patientCache.list;
   const out = [];
   for (let start = 0; ; start += 1000) {
-    const rows = check(await sb.from('patients').select('id, full_name, phone, condition, notes, created_at').order('full_name').range(start, start + 999));
+    const rows = check(await sb.from('patients').select('id, full_name, phone, condition, notes, created_at').order('full_name').order('id').range(start, start + 999));
+    if (owner !== state.user?.id) return [];
     out.push(...rows);
     if (rows.length < 1000) break;
   }
@@ -210,7 +238,10 @@ async function ensurePatient(b) {
   if (!name) return null;
   const phone = String(b.patient_phone ?? '').trim().slice(0, 40), condition = String(b.patient_condition ?? '').trim().slice(0, 500);
   let id = Number(b.patient_id) || null;
+  const owner = patientScope();
+  if (!owner) throw new Error(t('err.login'));
   const list = patientCache.list || [];
+  const picked = !!id;
   if (id) {
     const p = list.find(x => x.id === id);
     if (p && nameKey(p.full_name) !== nameKey(name)) id = null; // the name was changed after picking: treat as typed
@@ -222,13 +253,14 @@ async function ensurePatient(b) {
   if (id) {
     const p = list.find(x => x.id === id);
     const changes = {};
-    if ('patient_phone' in b && p && phone !== (p.phone || '')) changes.phone = phone;
-    if ('patient_condition' in b && p && condition !== (p.condition || '')) changes.condition = condition;
+    if ('patient_phone' in b && p && (phone || (picked && b.phone_edited)) && phone !== (p.phone || '')) changes.phone = phone;
+    if ('patient_condition' in b && p && (condition || (picked && b.condition_edited)) && condition !== (p.condition || '')) changes.condition = condition;
     if (Object.keys(changes).length) { check(await sb.from('patients').update(changes).eq('id', id).select('id')); Object.assign(p, changes); }
     return id;
   }
   const { data, error } = await sb.from('patients').insert({ full_name: name, phone, condition }).select('id, full_name, phone, condition, notes, created_at').single();
   if (error) throw Object.assign(new Error(friendly(error)), { network: isNetworkError(error) });
+  if (owner !== state.user?.id) throw new Error(t('err.login'));
   (patientCache.list ||= []).push(data);
   return data.id;
 }
@@ -256,9 +288,11 @@ function onSubmit(form, handler) {
 // Drafts: what's typed in a form is kept on this device until it's sent, so a closed tab,
 // a dead battery or a lost connection never loses a session.
 const draftKey = key => `nt_draft_${state.user?.id || 'x'}_${key}`;
+const draftTimers = new Map();
 function wireDraft(form, key, { skip = [] } = {}) {
   let saved = null;
-  try { saved = JSON.parse(localStorage.getItem(draftKey(key)) || 'null'); } catch { /* storage blocked */ }
+  const storageKey = draftKey(key);
+  try { saved = JSON.parse(localStorage.getItem(storageKey) || 'null'); } catch { /* storage blocked */ }
   if (saved && Date.now() - saved.at < 7 * 864e5) {
     for (const [k, v] of Object.entries(saved.data)) {
       const el = form.elements[k];
@@ -272,45 +306,82 @@ function wireDraft(form, key, { skip = [] } = {}) {
     note.querySelector('button').onclick = () => { clearDraft(key); form.reset(); note.remove(); form.dispatchEvent(new Event('draft-restored')); };
     form.prepend(note);
   }
-  let timer;
-  const save = () => { clearTimeout(timer); timer = setTimeout(() => {
-    try { localStorage.setItem(draftKey(key), JSON.stringify({ at: Date.now(), data: Object.fromEntries(new FormData(form).entries()) })); } catch { /* full/blocked */ }
-  }, 300); };
+  const save = () => {
+    clearTimeout(draftTimers.get(storageKey));
+    const data = formData(form);
+    for (const k of skip) delete data[k];
+    draftTimers.set(storageKey, setTimeout(() => {
+      draftTimers.delete(storageKey);
+      try { localStorage.setItem(storageKey, JSON.stringify({ at: Date.now(), data })); } catch { /* full/blocked */ }
+    }, 300));
+  };
   form.addEventListener('input', save);
   form.addEventListener('change', save);
 }
-function clearDraft(key) { try { localStorage.removeItem(draftKey(key)); } catch { /* fine */ } }
+function clearDraft(key) {
+  const storageKey = draftKey(key);
+  clearTimeout(draftTimers.get(storageKey));
+  draftTimers.delete(storageKey);
+  try { localStorage.removeItem(storageKey); } catch { /* unavailable */ }
+}
 
 // Outbox: a session (or "mark done") that couldn't be sent because there was no connection is
 // kept here and sent automatically when the connection comes back. Each one carries a client_ref,
 // so it is stored once even if it is sent twice.
 const outboxKey = () => `nt_outbox_${state.user?.id || 'x'}`;
-function readOutbox() { try { return JSON.parse(localStorage.getItem(outboxKey()) || '[]'); } catch { return []; } }
-function writeOutbox(list) { try { localStorage.setItem(outboxKey(), JSON.stringify(list)); } catch { /* full/blocked */ } drawOutbox(); }
-function queueOutbox(item) { writeOutbox([...readOutbox(), { ...item, at: Date.now() }]); }
-let flushing = false;
+function readOutbox(key = outboxKey(), strict = false) {
+  try {
+    const list = JSON.parse(localStorage.getItem(key) || '[]');
+    if (!Array.isArray(list)) throw new Error();
+    return list;
+  } catch { if (strict) throw new Error(t('outbox.storage')); return []; }
+}
+function writeOutbox(list, key = outboxKey()) {
+  try {
+    if (list.length) localStorage.setItem(key, JSON.stringify(list));
+    else localStorage.removeItem(key);
+  } catch { throw new Error(t('outbox.storage')); }
+  if (key === outboxKey()) drawOutbox();
+}
+const completionQueued = id => readOutbox().some(x => x.kind === 'complete' && x.apptId == id);
+function queueOutbox(item) {
+  const list = readOutbox(outboxKey(), true);
+  if (item.kind === 'complete' && completionQueued(item.apptId)) throw new Error(t('today.waiting'));
+  writeOutbox([...list, { ...item, at: Date.now(), queueId: newRef() }]);
+}
+// Older devices may still have entries from before queueId was added.
+const queueIdentity = x => x.queueId || x.data?.client_ref || 'visit-' + x.apptId;
+const flushing = new Set();
 async function flushOutbox() {
-  if (flushing || !state.user || !navigator.onLine) return;
-  const list = readOutbox(); if (!list.length) return;
-  flushing = true;
-  const left = [];
+  const key = outboxKey();
+  if (flushing.has(key) || !state.user || !navigator.onLine) return;
+  const list = readOutbox(key);
+  if (!list.length) return;
+  flushing.add(key);
   let sent = 0;
-  for (const item of list) {
-    try {
-      if (item.kind === 'session') await addSession(item.data, item.doctorId);
-      else if (item.kind === 'complete') {
-        try { await completeAppointment({ id: item.apptId }, item.data); }
-        catch (e) { if (!/already closed/i.test(e.message)) throw e; } // it went through earlier
+  try {
+    for (const item of list) {
+      if (outboxKey() !== key) break;
+      const matches = x => queueIdentity(x) === queueIdentity(item);
+      if (!readOutbox(key, true).some(matches)) continue;
+      let problem;
+      try {
+        if (item.kind === 'session') await addSession(item.data, item.doctorId);
+        else if (item.kind === 'complete') await completeAppointment({ id: item.apptId }, item.data);
+        else continue;
+      } catch (e) {
+        if (isNetworkError(e) || e.network || outboxKey() !== key) continue;
+        problem = e.message || t('err.invalid');
       }
-      sent++;
-    } catch (e) {
-      if (isNetworkError(e) || e.network) { left.push(item); continue; }
-      left.push({ ...item, error: e.message }); // a real problem (e.g. missing field): keep it and show it
+      // Read again after the network wait. Never overwrite a newly queued visit.
+      const current = readOutbox(key, true);
+      writeOutbox(problem ? current.map(x => matches(x) ? { ...x, error: problem } : x)
+        : current.filter(x => !matches(x)), key);
+      if (!problem) sent++;
     }
-  }
-  flushing = false;
-  writeOutbox(left);
-  if (sent) { toast(t('outbox.sent', { n: sent })); window.dispatchEvent(new Event('outbox-sent')); }
+  } catch (e) { if (outboxKey() === key) toast(e.message); }
+  finally { flushing.delete(key); }
+  if (sent && outboxKey() === key) { toast(t('outbox.sent', { n: sent })); window.dispatchEvent(new Event('outbox-sent')); }
 }
 function drawOutbox() {
   const slot = document.getElementById('outbox'); if (!slot) return;
@@ -320,11 +391,12 @@ function drawOutbox() {
   slot.innerHTML = `<div class="outbox-bar ${bad.length ? 'bad' : ''}" role="status"><span aria-hidden="true">${icon(bad.length ? 'warn' : 'upload')}</span>
     <span><b>${t('outbox.waiting', { n: list.length })}</b><br><span class="small">${bad.length ? esc(bad[0].error) : t(navigator.onLine ? 'outbox.retrying' : 'outbox.offline')}</span></span>
     <button type="button" class="btn sm ghost" data-retry>${t('outbox.retry')}</button>${bad.length ? `<button type="button" class="btn sm ghost" data-drop>${t('outbox.drop')}</button>` : ''}</div>`;
-  slot.querySelector('[data-retry]').onclick = () => { writeOutbox(readOutbox().map(({ error, ...x }) => x)); flushOutbox(); };
+  slot.querySelector('[data-retry]').onclick = flushOutbox;
   const drop = slot.querySelector('[data-drop]');
   if (drop) drop.onclick = async () => {
     if (!await confirmAction({ title: t('outbox.dropQ'), message: bad.map(x => x.data?.patient_name).join(', '), confirm: t('outbox.drop') })) return;
-    writeOutbox(readOutbox().filter(x => !x.error));
+    try { writeOutbox(readOutbox(outboxKey(), true).filter(x => !x.error)); }
+    catch (e) { toast(e.message); }
   };
 }
 window.addEventListener('online', () => { drawOutbox(); flushOutbox(); });
@@ -377,9 +449,10 @@ async function getDoctor(id, from = null) {
   if (!d) throw new Error(t('err.noDoctor'));
   const byPatient = new Map();
   for (const s of sessions) {
-    const p = byPatient.get(s.patient_name) || { patient_name: s.patient_name, sessions: 0, last: '' };
+    const key = s.patient_id ? 'p' + s.patient_id : 'n' + nameKey(s.patient_name);
+    const p = byPatient.get(key) || { patient_name: s.patient_name, sessions: 0, last: '' };
     p.sessions++; if (s.session_date > p.last) p.last = s.session_date;
-    byPatient.set(s.patient_name, p);
+    byPatient.set(key, p);
   }
   const patients = [...byPatient.values()].sort((a, b) => b.last.localeCompare(a.last));
   return { doctor: { ...d, stats: statsFor(check(stats)) }, sessions, patients };

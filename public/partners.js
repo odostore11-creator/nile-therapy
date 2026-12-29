@@ -37,8 +37,9 @@ async function sendReferral(form) {
   const name = String(b.patient_name || '').trim(), condition = String(b.condition || '').trim();
   if (!name) throw new Error(t('ref.err.name'));
   if (!condition) throw new Error(t('ref.err.condition'));
-  const age = String(b.age || '').trim() === '' ? null : parseInt(b.age, 10);
-  if (age !== null && !(age >= 0 && age <= 120)) throw new Error(t('ref.err.age'));
+  const age = String(b.age || '').trim() === '' ? null : Number(b.age);
+  if (age !== null && !(Number.isInteger(age) && age >= 0 && age <= 120)) throw new Error(t('ref.err.age'));
+  if (b.preferred_start && b.preferred_start < today()) throw new Error(t('ref.err.date'));
   const file = form.pdf.files[0] || null;
   if (file && (file.type !== 'application/pdf' || !/\.pdf$/i.test(file.name))) throw new Error(t('ref.err.pdfType'));
   if (file && file.size > REF_PDF_MAX) throw new Error(t('ref.err.pdfSize'));
@@ -215,7 +216,7 @@ async function listPartners() {
   ]).then(rs => rs.map(check));
   let counts = {};
   if (isFounder()) {
-    const refs = check(await sb.from('referrals').select('partner_id, status'));
+    const refs = await allPages(() => sb.from('referrals').select('partner_id, status').order('id'));
     refs.forEach(r => { (counts[r.partner_id] ??= { all: 0, open: 0 }).all++; if (r.status === 'new') counts[r.partner_id].open++; });
   }
   return people.map(p => ({ ...p, d: details.find(d => d.id === p.id) || {}, n: counts[p.id] || { all: 0, open: 0 } }));
@@ -274,8 +275,11 @@ async function partnersPage(main) {
 }
 
 // ---------- founders: referred patients ----------
-async function listReferrals() {
-  return check(await sb.from('referrals').select('*, partner:profiles!referrals_partner_id_fkey(full_name), doctor:profiles!referrals_assigned_doctor_id_fkey(full_name)').order('created_at', { ascending: false }).limit(500));
+async function listReferrals(status) {
+  return allPages(() => {
+    const query = sb.from('referrals').select('*, partner:profiles!referrals_partner_id_fkey(full_name), doctor:profiles!referrals_assigned_doctor_id_fkey(full_name)').order('created_at', { ascending: false }).order('id');
+    return status ? query.eq('status',status) : query;
+  });
 }
 
 function founderRefStatus(r) {

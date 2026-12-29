@@ -35,7 +35,7 @@ begin
   select count(*) into n from public.doctor_stats;
   if n <> 1 then raise exception 'FAIL: doctor sees % stats rows, expected 1', n; end if;
 
-  insert into public.sessions (doctor_id, patient_name, location, session_date) values (mona, 'Test P.', 'Clinic', current_date);
+  insert into public.sessions (doctor_id, patient_name, location, session_date,location_url) values (mona, 'Test P.', 'Clinic', current_date,'https://example.org');
 
   failed := false;
   begin
@@ -81,11 +81,8 @@ begin
   if n <> 0 then raise exception 'FAIL: founder deleted another founders memory'; end if;
 
   insert into public.sessions (doctor_id, patient_name, location, session_date) values (karim, 'Test P.', 'Clinic', current_date);
-  failed := false;
-  begin
-    insert into public.sessions (doctor_id, patient_name, location, session_date) values (f2, 'Test P.', 'Clinic', current_date);
-  exception when others then failed := true; end;
-  if not failed then raise exception 'FAIL: founder logged a session for a non-doctor'; end if;
+  insert into public.sessions (doctor_id, patient_name, location, session_date) values (f2, 'Test P.', 'Clinic', current_date);
+  if not found then raise exception 'FAIL: founder could not log for another treating founder'; end if;
 
   update public.profiles set bio = 'edited' where id = karim;
   get diagnostics n = row_count;

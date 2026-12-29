@@ -15,6 +15,8 @@ begin
   update public.sessions set duration_min = 60 where id = sid;
   update public.sessions set duration_min = 60 where id = sid;   -- no real change: must not be logged
   delete from public.sessions where id = sid;
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL: doctor deleted a session'; end if;
   select count(*) into n from public.change_log;
   if n <> 0 then raise exception 'FAIL: a doctor can read the change history'; end if;
   failed := false;
@@ -25,11 +27,12 @@ begin
   -- ===== founder reads it and restores the deleted session =====
   perform set_config('request.jwt.claims', json_build_object('sub', abd, 'role', 'authenticated')::text, true);
   set local role authenticated;
+  delete from public.sessions where id = sid;
   select count(*) into n from public.change_log where table_name = 'sessions' and row_id = sid::text;
   if n <> 3 then raise exception 'FAIL: expected 3 history rows (add, edit, delete), got %', n; end if;
-  select count(*) into n from public.change_log where row_id = sid::text and actor_id = mona;
-  if n <> 3 then raise exception 'FAIL: history does not say the doctor did it'; end if;
-  select old_data into old from public.change_log where row_id = sid::text and action = 'delete';
+  select count(*) into n from public.change_log where table_name='sessions' and row_id = sid::text and actor_id = mona;
+  if n <> 2 then raise exception 'FAIL: expected doctor to insert and edit'; end if;
+  select old_data into old from public.change_log where table_name='sessions' and row_id = sid::text and actor_id=abd and action = 'delete';
   if (old ->> 'duration_min')::int <> 60 then raise exception 'FAIL: deleted row was not saved in full'; end if;
   insert into public.sessions (doctor_id, patient_name, location, session_date, duration_min)
     values ((old ->> 'doctor_id')::uuid, old ->> 'patient_name', old ->> 'location', (old ->> 'session_date')::date, (old ->> 'duration_min')::int);

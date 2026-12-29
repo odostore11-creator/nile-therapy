@@ -18,6 +18,7 @@ async function boot() {
 }
 
 function render() {
+  patientScope();
   document.querySelectorAll('.modal-bg').forEach(m => m.remove());
   if (!state.user) { stopAlerts(); stopLive(); stopNotifs(); stopMessages(); return renderLogin(); }
   const [page, arg] = route();

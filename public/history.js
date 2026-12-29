@@ -42,12 +42,16 @@ async function undoEdit(c) {
   if (!rows.length) throw new Error(t('hist.undoGone'));
 }
 // A deleted row counts as restored if the same thing was added again afterwards.
-const sameThing = (a, b) => ['doctor_id', 'patient_name', 'session_date', 'session_time', 'appt_date', 'appt_time'].every(k => (a?.[k] ?? null) === (b?.[k] ?? null));
+const sameThing = (a, b) => (!a?.patient_id || !b?.patient_id || a.patient_id === b.patient_id) && ['doctor_id', 'patient_name', 'session_date', 'session_time', 'appt_date', 'appt_time'].every(k => (a?.[k] ?? null) === (b?.[k] ?? null));
 
 async function listChanges({ deletedOnly } = {}) {
-  let q = sb.from('change_log').select('*').order('id', { ascending: false }).limit(300);
-  if (deletedOnly) q = q.eq('action', 'delete');
-  return check(await q);
+  const q = sb.from('change_log').select('*').order('id', { ascending: false });
+  const rows = check(await (deletedOnly ? q.eq('action','delete') : q).limit(300));
+  if (!deletedOnly || !rows.length) return rows;
+  // Legacy restores lack a receipt. Include intervening inserts for duplicate detection.
+  const inserts = await allPages(() => sb.from('change_log').select('id,action,table_name,new_data')
+    .eq('action','insert').gt('id',rows[rows.length-1].id).order('id', { ascending: false }));
+  return [...rows,...inserts].sort((a,b) => b.id-a.id);
 }
 
 function historyValue(k, v, names) {
@@ -82,15 +86,7 @@ function changeDetails(c, names) {
 }
 
 async function restoreChange(c) {
-  const o = { ...(c.old_data || {}) };
-  if (o.patient_id && !(await listPatients(true)).some(p => p.id === o.patient_id)) delete o.patient_id;
-  const pick = keys => Object.fromEntries(keys.filter(k => k in o).map(k => [k, o[k]]));
-  if (c.table_name === 'sessions') check(await sb.from('sessions').insert(pick(SESSION_FIELDS)));
-  else if (c.table_name === 'appointments') {
-    const { status, ...visit } = pick(VISIT_FIELDS); // status can only be changed after the visit exists
-    const [row] = check(await sb.from('appointments').insert(visit).select('id'));
-    if (row && status && status !== 'planned') check(await sb.from('appointments').update({ status }).eq('id', row.id));
-  }
+  check(await sb.rpc('restore_portal_record', { change_id: c.id }));
 }
 
 async function historyPage(main) {
@@ -103,14 +99,18 @@ async function historyPage(main) {
     <div id="hist">${skeleton('table', 6)}</div>`;
   const setF = () => main.querySelectorAll('[data-f]').forEach(b => { const on = (b.dataset.f === 'deleted') === state.histDeleted; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   setF();
+  let loadNo = 0;
   const load = async () => {
+    const mine = ++loadNo;
     let changes, people;
     try {
       [changes, people] = await Promise.all([listChanges({ deletedOnly: state.histDeleted }), sb.from('profiles').select('id, full_name')]);
-    } catch (err) { main.querySelector('#hist').innerHTML = `<div class="card empty">${esc(err.message)}</div>`; return; }
+    } catch (err) { if (mine !== loadNo) return; main.querySelector('#hist').innerHTML = `<div class="card empty">${esc(err.message)}</div>`; return; }
+    if (mine !== loadNo) return;
     const names = new Map(check(people).map(p => [p.id, p.full_name]));
-    const restored = new Set(); // deletions already put back (now, or earlier: the same thing was added again later)
+    const restored = new Set(changes.filter(c => c.restored_at).map(c => c.id)); // deletions already put back (now, or earlier: the same thing was added again later)
     changes.forEach((c, i) => { if (c.action === 'delete' && changes.slice(0, i).some(x => x.action === 'insert' && x.table_name === c.table_name && sameThing(x.new_data, c.old_data))) restored.add(c.id); });
+    if (state.histDeleted) changes = changes.filter(c => c.action === 'delete');
     // "Undo" only on the newest change of a row (undoing an older one would wipe out the edits made after it).
     const undoable = new Set(), seen = new Set();
     changes.forEach(c => { const key = c.table_name + ':' + rowId(c); if (!seen.has(key) && c.action === 'update' && undoKeys(c).length) undoable.add(c.id); seen.add(key); });
@@ -131,7 +131,7 @@ async function historyPage(main) {
     box.querySelectorAll('[data-restore]').forEach(b => b.onclick = async () => {
       const c = changes.find(x => x.id == b.dataset.restore);
       if (restored.has(c.id)) return;
-      if (!await confirmAction({ title: t('hist.restoreQ'), message: t('hist.restoreMsg'), confirm: t('hist.restore'), danger: false })) return;
+      if (!await confirmAction({ title: t('hist.restoreQ'), message: t(c.table_name === 'sessions' && !('saved_fee' in c.old_data) ? 'hist.feeCheck' : 'hist.restoreMsg'), confirm: t('hist.restore'), danger: false })) return;
       b.disabled = true;
       try { await restoreChange(c); restored.add(c.id); b.textContent = '✓ ' + t('hist.restored'); toast(t('hist.restored')); }
       catch (err) { b.disabled = false; toast(err.message); }

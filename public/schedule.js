@@ -19,13 +19,16 @@ const normalizeAppt = a => ({
   doctor_username: a.doctor?.username || '',
 });
 async function listAppointments({ from, to, doctorId, statuses } = {}) {
-  let q = sb.from('appointments').select('*, doctor:profiles!appointments_doctor_id_fkey(full_name, username)')
-    .order('appt_date').order('appt_time', { ascending: true, nullsFirst: true }).limit(2000);
-  if (from) q = q.gte('appt_date', from);
-  if (to) q = q.lte('appt_date', to);
-  if (doctorId) q = q.eq('doctor_id', doctorId);
-  if (statuses) q = q.in('status', statuses);
-  return check(await q).map(normalizeAppt);
+  const rows = await allPages(() => {
+    let q = sb.from('appointments').select('*, doctor:profiles!appointments_doctor_id_fkey(full_name, username)')
+      .order('appt_date').order('appt_time', { ascending: true, nullsFirst: true }).order('id');
+    if (from) q = q.gte('appt_date', from);
+    if (to) q = q.lte('appt_date', to);
+    if (doctorId) q = q.eq('doctor_id', doctorId);
+    if (statuses) q = q.in('status', statuses);
+    return q;
+  });
+  return rows.map(normalizeAppt);
 }
 // The visit form reuses the session form, so its fields are named session_date / session_time.
 function apptPayload(b) {
@@ -64,10 +67,18 @@ async function deleteAppointment(id) {
 }
 async function completeAppointment(a, b) {
   const s = sessionPayload(b);
-  check(await sb.rpc('complete_appointment', {
+  const owner = state.user.id;
+  const response = await sb.rpc('complete_appointment', {
     appt_id: a.id, p_patient_name: s.patient_name, p_location: s.location, p_session_date: s.session_date,
     p_session_time: s.session_time, p_session_type: s.session_type, p_duration_min: s.duration_min, p_notes: s.notes, p_location_url: s.location_url || '',
-  }));
+  });
+  // Check the untranslated server response. A cancellation is not a successful retry.
+  if (owner !== state.user?.id) throw new Error(t('err.login'));
+  if (response.error?.message === 'This visit is already closed') {
+    const saved = check(await sb.from('appointments').select('status,session_id').eq('id', a.id).maybeSingle());
+    if (saved?.status === 'done' && saved.session_id) return;
+  }
+  check(response);
 }
 
 // ---------- modals ----------
@@ -118,7 +129,9 @@ function bookVisitModal(onDone, { doctors, appt } = {}) {
 // The full form is folded under "Change details"; it opens by itself when something required is missing (place,
 // or a doctor's map link) or the browser/our checks reject a value.
 function markDoneModal(a, onDone) {
-  const values = { ...a, session_date: a.appt_date > today() ? today() : a.appt_date, session_time: a.appt_time, duration_min: a.duration_min ?? 45 };
+  const owner = state.user.id;
+  if (completionQueued(a.id)) return toast(t('today.waiting'));
+  const values = { ...a, session_date: a.appt_date > today() ? today() : a.appt_date, session_time: a.appt_time };
   const needLink = state.user.role === 'doctor' && a.session_type !== 'Online' && !/^https:\/\//i.test(a.location_url || '');
   const openMore = needLink || !String(a.location || '').trim();
   const when = fmtDay(values.session_date, { weekday: 'long', day: 'numeric', month: 'long' }) + (values.session_time ? ` · <bdi dir="ltr">${esc(values.session_time)}</bdi>` : '');
@@ -129,17 +142,25 @@ function markDoneModal(a, onDone) {
       <div class="error" role="alert"></div>
       <div class="actions"><button type="button" class="btn ghost" data-close>${t('common.cancel')}</button><button class="btn">${icon('check')} ${t('sched.doneBtn')}</button></div></form>`, (m, close) => {
     const form = m.querySelector('form'), more = form.querySelector('.done-more');
-    wireTypePick(form); wireDraft(form, 'done-' + a.id);
+    form.elements.patient_name.readOnly = true;
+    form.elements.patient_name.removeAttribute('role');
+    form.elements.patient_name.removeAttribute('aria-expanded');
+    form.elements.patient_name.removeAttribute('aria-autocomplete');
+    wireTypePick(form); wireDraft(form, 'done-' + a.id, {skip:['patient_name','patient_id','session_type']});
+    form.querySelector('.patient-more').hidden = true;
     form.addEventListener('invalid', () => { more.open = true; }, true); // a required box is empty: show it
     onSubmit(form, async () => {
       const b = formData(form);
       try { sessionPayload(b); } catch (e) { more.open = true; throw e; }
+      if (completionQueued(a.id)) throw new Error(t('today.waiting'));
+      if (nameKey(b.patient_name) !== nameKey(a.patient_name)) throw new Error(t('sched.samePatient'));
       try { await completeAppointment(a, b); toast(t('sched.logged')); }
       catch (e) {
-        if (!isNetworkError(e)) { more.open = true; throw e; }
+        if (state.user?.id !== owner || !isNetworkError(e)) { more.open = true; throw e; }
         queueOutbox({ kind: 'complete', apptId: a.id, data: b, label: a.patient_name });
         toast(t('outbox.queued'));
       }
+      if (state.user?.id !== owner) return;
       clearDraft('done-' + a.id); close(); onDone();
     });
   });
@@ -147,9 +168,10 @@ function markDoneModal(a, onDone) {
 
 function visitModal(a, onDone, doctors) {
   const founder = state.user.role === 'admin';
-  const open = a.status === 'planned';
+  const waiting = completionQueued(a.id);
+  const open = a.status === 'planned' && !waiting;
   modal(`<h2 dir="auto">${esc(a.patient_name)}</h2>
-    <p>${statusBadge(a.status)}</p>
+    <p>${waiting ? t('today.waiting') : statusBadge(a.status)}</p>
     <dl class="kv">
       ${founder ? `<dt>${t('form.doctor')}</dt><dd dir="auto">${esc(a.doctor_name)}</dd>` : ''}
       <dt>${t('form.date')}</dt><dd>${fmtDay(a.appt_date, { weekday: 'long', day: 'numeric', month: 'long' })}</dd>
@@ -245,16 +267,21 @@ async function schedulePage(main) {
     <div id="weeknote"></div>
     <div id="week" class="week ${state.schedShowPast ? '' : 'hide-past'}">${skeleton('cards', 3)}</div>`;
   const $ = id => main.querySelector('#' + id);
-  let list = [], logged = [];
+  let list = [], logged = [], loadNo = 0;
   const load = async () => {
+    const mine = ++loadNo;
+    $('week').innerHTML = skeleton('cards', 3);
+    $('weeknote').innerHTML = '';
     const from = state.schedWeek, to = addDays(from, 6), who = founder ? state.schedDoctor : state.user.id;
     $('range').textContent = `${fmtDay(from, { day: 'numeric', month: 'short' })} – ${fmtDay(to, { day: 'numeric', month: 'short', year: 'numeric' })}`;
     try {
-      [list, logged] = await Promise.all([
+      const results = await Promise.all([
         listAppointments({ from, to, doctorId: who, statuses: state.schedShowCancelled ? null : ['planned', 'done'] }),
         listSessions({ from, to, doctorId: who }),
       ]);
-    } catch (err) { $('week').innerHTML = `<div class="card empty">${esc(err.message)}</div>`; return; }
+      if (mine !== loadNo) return;
+      [list, logged] = results;
+    } catch (err) { if (mine !== loadNo) return; $('week').innerHTML = `<div class="card empty">${esc(err.message)}</div>`; return; }
     // Logged sessions show too, except the ones already shown as a "done" visit.
     const fromVisits = new Set(list.map(a => a.session_id).filter(Boolean));
     logged = logged.filter(s => !fromVisits.has(s.id));

@@ -84,7 +84,7 @@ async function saveArea(doctorId, areaId, latlngs, color, name = '') {
 }
 const deleteArea = async areaId => check(await sb.from('doctor_areas').delete().eq('id', areaId));
 const areaLabel = (a, i) => a.name || t('cov.areaN', { n: i + 1 });
-const listRequests = async () => check(await sb.from('patient_requests').select('*').order('id', { ascending: false }).limit(300));
+const listRequests = async () => allPages(() => sb.from('patient_requests').select('*').order('id', { ascending: false }));
 const callRpc = async (fn, args) => check(await sb.rpc(fn, args));
 
 const minutesLeft = r => Math.max(0, OPEN_MINUTES - Math.floor((Date.now() - Date.parse(r.opened_at)) / 60000));
@@ -158,7 +158,7 @@ function requestSummary(r, names) {
   const when = `${fmtDay(r.preferred_date, { weekday: 'short', day: 'numeric', month: 'short' })}${r.preferred_time ? ' · ' + esc(r.preferred_time.slice(0, 5)) : ''}`;
   const st = requestState(r);
   const status = st === 'done' ? `✓ ${t('req.st.' + r.status, { name: `<bdi>${esc(names.get(r.assigned_doctor_id) || '?')}</bdi>` })}`
-    : st === 'founders' ? `${icon('warn')} ${t({ out_of_area: 'req.st.outOfArea', visit_cancelled: 'req.st.visitCancelled', no_location: 'req.st.noLocation' }[r.reason] || 'req.st.overdue')}`
+    : st === 'founders' ? `${icon('warn')} ${t({ out_of_area: 'req.st.outOfArea', visit_cancelled: 'req.st.visitCancelled', no_location: 'req.st.noLocation', no_area: 'req.st.noArea' }[r.reason] || 'req.st.overdue')}`
     : st === 'waiting' ? `${icon('clock')} ${t('req.st.waiting', { n: minutesLeft(r) })}` : `✕ ${t('req.st.cancelled')}`;
   return { when, status, st };
 }
@@ -185,11 +185,21 @@ async function coveragePage(main) {
       <div id="reqlist">${skeleton('cards', 2)}</div>
     </section>`;
   const $ = id => main.querySelector('#' + id);
-  try { await loadLeaflet(); } catch (err) { $('map').innerHTML = `<div class="empty">${esc(err.message)}</div>`; return; }
-  const map = makeMap($('map'));
-  showZones(map, $('zonelist'));
-  wireAddressSearch($('mapsearch'), $('mapresults'), x => { map.setView([x.lat, x.lng], 15); $('mapsearch').blur(); });
-  const areaLayer = L.layerGroup().addTo(map), sessLayer = L.layerGroup().addTo(map), reqLayer = L.layerGroup().addTo(map);
+  let map, areaLayer, sessLayer, reqLayer;
+  try {
+    await loadLeaflet();
+    map = makeMap($('map'));
+    showZones(map, $('zonelist'));
+    wireAddressSearch($('mapsearch'), $('mapresults'), x => { map.setView([x.lat, x.lng], 15); $('mapsearch').blur(); });
+    areaLayer = L.layerGroup().addTo(map);
+    sessLayer = L.layerGroup().addTo(map);
+    reqLayer = L.layerGroup().addTo(map);
+  } catch (err) {
+    map = null;
+    $('map').innerHTML = `<div class="empty">${esc(err.message)}</div>`;
+    $('mapsearch').disabled = $('newreq').disabled = true;
+    $('doclist').textContent = t('map.loadFailed');
+  }
   let doctors = [], areas = [], requests = [], logged = [], names = new Map(), drawing = null;
 
   const drawAll = () => {
@@ -245,7 +255,7 @@ async function coveragePage(main) {
           <div class="small">${status}${r.nearest_km != null && st !== 'done' ? ` · ${t('req.nearest', { name: `<bdi>${esc(names.get(r.nearest_doctor_id) || '?')}</bdi>`, km: r.nearest_km })}` : ''}</div>
           ${r.address ? `<div class="muted small" dir="auto">${esc(r.address)}</div>` : ''}${extra ? `<div class="muted small" dir="auto">${extra}</div>` : ''}
           ${r.condition ? `<div class="small" dir="auto">${icon('steth')} ${esc(r.condition)}</div>` : ''}${r.phone ? `<div class="muted small"><a href="tel:${esc(r.phone)}" dir="ltr">${esc(r.phone)}</a> · <a href="https://wa.me/${waNumber(r.phone) || ''}" target="_blank" rel="noopener">${t('req.whatsapp')}</a></div>` : ''}${r.email ? `<div class="muted small"><a href="mailto:${esc(r.email)}" dir="ltr">${esc(r.email)}</a></div>` : ''}</div>
-        <div class="req-actions">${hasPin(r) ? `<button type="button" class="btn ghost sm" data-show="${r.id}">${t('cov.showOnMap')}</button>` : `<span class="muted small">${t('req.noPin')}</span>`}
+        <div class="req-actions">${map && hasPin(r) ? `<button type="button" class="btn ghost sm" data-show="${r.id}">${t('cov.showOnMap')}</button>` : hasPin(r) ? '' : `<span class="muted small">${t('req.noPin')}</span>`}
           ${st === 'founders' || st === 'waiting' ? `<button type="button" class="btn sm" data-assign="${r.id}">${t('cov.assign')}</button><button type="button" class="btn danger sm" data-cancelreq="${r.id}">${t('common.cancel')}</button>` : ''}
           ${st === 'done' ? `<button type="button" class="btn ghost sm" data-assign="${r.id}">${t('cov.reassign')}</button>` : ''}</div></div>`;
     }).join('') : emptyHtml('inbox', t('cov.empty.' + state.covTab));
@@ -349,7 +359,8 @@ async function coveragePage(main) {
     catch (err) { $('reqlist').innerHTML = `<div class="empty">${esc(err.message)}</div>`; return; }
     doctors = people.filter(d => d.role === 'doctor'); // coverage areas are for doctors
     names = new Map(people.map(d => [d.id, d.full_name])); // founders can be given patients too
-    drawAll(); drawDoctors(); drawList();
+    drawList();
+    if (map) { drawAll(); drawDoctors(); }
   }
   main.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { state.covTab = b.dataset.tab; drawList(); });
   $('newreq').onclick = () => newRequestModal(load);
@@ -458,12 +469,15 @@ async function assignModal(r, doctors, areas, onDone) {
 const LOGGED_DAYS = 30;
 /** Logged sessions from the last 30 days whose map link has coordinates (RLS: doctors get only their own). */
 async function loggedSessionPins(doctorId) {
-  let q = sb.from('sessions').select('id, doctor_id, patient_name, session_date, session_time, session_type, location_url')
-    .gte('session_date', addDaysISO(today(), -LOGGED_DAYS)).not('location_url', 'is', null).order('session_date', { ascending: false }).limit(2000);
-  if (doctorId) q = q.eq('doctor_id', doctorId);
-  return check(await q).filter(x => x.session_type !== 'Online').map(x => ({ ...x, ...coordsFromText(x.location_url) })).filter(x => x.lat != null);
+  const day = today();
+  const records = await allPages(() => {
+    const q = sb.from('sessions').select('id, doctor_id, patient_name, session_date, session_time, session_type, location_url')
+      .gte('session_date', addDays(day, 1 - LOGGED_DAYS)).lte('session_date', day)
+      .not('location_url', 'is', null).order('session_date', { ascending: false }).order('id');
+    return doctorId ? q.eq('doctor_id', doctorId) : q;
+  });
+  return records.filter(x => x.session_type !== 'Online').map(x => ({ ...x, ...coordsFromText(x.location_url) })).filter(x => x.lat != null);
 }
-function addDaysISO(day, n) { const d = new Date(day + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 /** A small filled dot in the doctor's color; popup has patient, day and (for founders) the doctor. */
 function loggedDot(x, color, doctorName) {
   const when = `${fmtDay(x.session_date, { weekday: 'short', day: 'numeric', month: 'short' })}${x.session_time ? ' ' + x.session_time.slice(0, 5) : ''}`;

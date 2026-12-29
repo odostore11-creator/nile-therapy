@@ -119,7 +119,7 @@ async function overviewPage(main) {
       <div class="stats">
         ${kpi(thisWeek.length, t('ov.kpi.week'), delta(thisWeek.length, lastWeekSoFar.length))}
         ${kpi(thisMonth.length, t('ov.kpi.month'), delta(thisMonth.length, lastMonthSoFar.length))}
-        ${kpi(`<bdi dir="ltr">${activeThisWeek.size} / ${active.length}</bdi>`, t('ov.kpi.active'))}
+        ${kpi(`<bdi dir="ltr">${active.filter(d => activeThisWeek.has(d.id)).length} / ${active.length}</bdi>`, t('ov.kpi.active'))}
         ${kpi(upcoming.length, t('ov.kpi.upcoming'))}
       </div>
     </section>

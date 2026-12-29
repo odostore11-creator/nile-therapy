@@ -33,7 +33,7 @@ async function patientsPage(main) {
   };
   const load = async () => {
     try {
-      const [list, st, docs] = await Promise.all([listPatients(true), sb.from('patient_stats').select('*').then(check), listDoctors()]);
+      const [list, st, docs] = await Promise.all([listPatients(true), allPages(() => sb.from('patient_stats').select('*').order('patient_id')), listDoctors()]);
       patients = list; stats = new Map(st.map(x => [x.patient_id, x])); names = new Map(docs.map(d => [d.id, d.full_name]));
     } catch (err) { $('plist').innerHTML = `<div class="card empty">${esc(err.message)}</div>`; return; }
     draw();

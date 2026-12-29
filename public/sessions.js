@@ -6,12 +6,20 @@
 // `fees`: founders' price/commission fields (saved to session_fees; doctors never see them).
 // Now, rounded down to 5 minutes ("14:35"): a new session is usually logged right after it ends.
 const nowTime = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes() - d.getMinutes() % 5).padStart(2, '0')}`; };
+// Persist the same reference across retries and draft restoration, until reset.
+function wireSessionDraft(form, key) {
+  const ref = document.createElement('input');
+  ref.type = 'hidden'; ref.name = 'client_ref'; ref.value = newRef(); form.append(ref);
+  wireTypePick(form);
+  wireDraft(form, key);
+  form.addEventListener('reset', () => { ref.value = newRef(); });
+}
 function sessionFormHtml(s = {}, { doctors, future = false, fees = false } = {}) {
-  const type = s.session_type || 'Home visit';
+  const type = s.id ? (s.session_type ?? '') : 'Home visit';
   return `
     ${doctors ? `<div class="field"><label>${t('form.doctor')}</label><select name="doctor_id" required><option value="">${t('form.choose')}</option>${doctors.filter(d => d.active).map(d => `<option value="${d.id}" ${s.doctor_id === d.id ? 'selected' : ''}>${esc(whoLabel(d))}</option>`).join('')}</select></div>` : ''}
     ${patientFieldHtml(s)}
-    <input type="hidden" name="session_type" value="Home visit">
+    <input type="hidden" name="session_type" value="${esc(type)}">
     <div class="field"><label>${t('form.where')}</label><input name="location" dir="auto" required value="${esc(s.location)}" placeholder="${esc(t('form.where.ph'))}"></div>
     <div class="field map-link-field"><label>${t('form.mapLink')} <span class="muted map-link-opt">${t(state.user?.role === 'doctor' && type !== 'Online' ? 'form.mapLink.req' : 'form.optional')}</span></label>
       <div class="search-row"><input name="location_url" type="url" dir="ltr" inputmode="url" autocomplete="off" value="${esc(s.location_url)}" placeholder="https://maps.app.goo.gl/…">
@@ -20,7 +28,7 @@ function sessionFormHtml(s = {}, { doctors, future = false, fees = false } = {})
     <div class="grid3">
       <div class="field"><label>${t('form.date')}</label><input name="session_date" type="date" required value="${esc(s.session_date || today())}" ${future ? '' : `max="${today()}"`}></div>
       <div class="field"><label>${t('form.time')}</label><input name="session_time" type="time" value="${esc(s.session_time || (s.id || future ? '' : nowTime()))}"></div>
-      <div class="field"><label>${t('form.minutes')}</label><input name="duration_min" type="number" min="0" max="600" step="5" value="${esc(s.duration_min ?? 45)}"></div>
+      <div class="field"><label>${t('form.minutes')}</label><input name="duration_min" type="number" min="0" max="600" step="${s.id ? 1 : 5}" value="${esc(s.duration_min ?? (s.id ? '' : 45))}"></div>
     </div>
     <div class="field"><label>${t('form.notes')} <span class="muted">${t('form.optional')}</span></label><textarea name="notes" dir="auto" placeholder="${esc(t('form.notes.ph'))}">${esc(s.notes)}</textarea></div>
     ${fees && isFounder() ? `<fieldset class="fee-box"><legend>${icon('lock')} ${t('fee.founderOnly')}</legend><div class="grid2">
@@ -45,26 +53,45 @@ function patientFieldHtml(s = {}, { open = false } = {}) {
 }
 function wirePatientPicker(root) {
   const input = root.querySelector('[name=patient_name]'), idEl = root.querySelector('[name=patient_id]'), box = root.querySelector('[data-presults]');
-  if (!input || !box) return;
+  if (!input || !box || input.readOnly) return;
   const phone = root.querySelector('[name=patient_phone]'), cond = root.querySelector('[name=patient_condition]'), info = root.querySelector('[data-pinfo]');
   const more = root.querySelector('.patient-more');
+  for (const [field, name] of [[phone,'phone_edited'],[cond,'condition_edited']]) {
+    const flag = document.createElement('input');
+    flag.type = 'hidden'; flag.name = name; root.append(flag);
+    field.oninput = () => { flag.value = '1'; };
+  }
   let list = [], active = -1, shown = [];
   const fill = p => {
+    for (const name of ['phone_edited','condition_edited']) root.querySelector('[name=' + name + ']').value = '';
     phone.value = p?.phone || ''; cond.value = p?.condition || '';
     info.textContent = p ? [p.condition, p.phone].filter(Boolean).join(' · ') : '';
   };
   const close = () => { box.innerHTML = ''; input.setAttribute('aria-expanded', 'false'); active = -1; };
-  const pick = p => { input.value = p.full_name; idEl.value = p.id; fill(p); close(); input.dispatchEvent(new Event('change', { bubbles: true })); prefillPlace(p); };
+  const pick = p => { resetPlace(); input.value = p.full_name; idEl.value = p.id; fill(p); close(); input.dispatchEvent(new Event('change', { bubbles: true })); prefillPlace(p); };
   // A known patient: fill the place and map link from their last session, if those boxes are still empty.
   const form = root.closest('form');
+  let lookup = 0;
+  const automatic = new Map();
+  const resetPlace = () => {
+    lookup++;
+    for (const [field,value] of automatic) if (field.value === value) field.value = '';
+    automatic.clear();
+  };
+  form?.addEventListener('reset', resetPlace);
   const prefillPlace = async p => {
+    const request = ++lookup;
     if (!form?.elements.location || form.elements.location.value.trim()) return;
     try {
       const last = check(await sb.from('sessions').select('location, location_url').eq('patient_id', p.id)
         .order('session_date', { ascending: false }).limit(1).maybeSingle());
-      if (!last || form.elements.location.value.trim()) return;
+      if (!last || request !== lookup || idEl.value != p.id || form.elements.location.value.trim()) return;
       form.elements.location.value = last.location || '';
-      if (form.elements.location_url && !form.elements.location_url.value) form.elements.location_url.value = last.location_url || '';
+      automatic.set(form.elements.location, form.elements.location.value);
+      if (form.elements.location_url && !form.elements.location_url.value) {
+        form.elements.location_url.value = last.location_url || '';
+        automatic.set(form.elements.location_url, form.elements.location_url.value);
+      }
       form.elements.location.dispatchEvent(new Event('input', { bubbles: true })); // keeps the draft in step
     } catch { /* no signal: the doctor types it */ }
   };
@@ -78,11 +105,11 @@ function wirePatientPicker(root) {
     input.setAttribute('aria-expanded', box.innerHTML ? 'true' : 'false');
     box.querySelectorAll('[data-i]').forEach(b => b.onmousedown = e => { e.preventDefault(); pick(shown[+b.dataset.i]); });
     const nb = box.querySelector('[data-new]');
-    if (nb) nb.onmousedown = e => { e.preventDefault(); idEl.value = ''; fill(null); close(); more.open = true; phone.focus(); };
+    if (nb) nb.onmousedown = e => { e.preventDefault(); resetPlace(); idEl.value = ''; fill(null); close(); more.open = true; phone.focus(); };
   };
   input.addEventListener('input', () => {
     const p = list.find(x => x.id == idEl.value);
-    if (p && nameKey(p.full_name) !== nameKey(input.value)) { idEl.value = ''; fill(null); }
+    if (p && nameKey(p.full_name) !== nameKey(input.value)) { resetPlace(); idEl.value = ''; fill(null); }
     active = -1; draw();
   });
   input.addEventListener('focus', draw);
@@ -93,12 +120,12 @@ function wirePatientPicker(root) {
     else if (e.key === 'Enter' && active >= 0) { e.preventDefault(); pick(shown[active]); }
     else if (e.key === 'Escape') { e.stopPropagation(); close(); }
   });
-  root.addEventListener('draft-restored', () => fill(list.find(x => x.id == idEl.value) || null));
+  root.addEventListener('draft-restored', () => { if (!phone.value && !cond.value) fill(list.find(x => x.id == idEl.value) || null); });
   const ready = () => { phone.disabled = false; cond.disabled = false; };
   listPatients().then(l => {
     list = l; ready();
     const p = list.find(x => x.id == idEl.value);
-    if (p && !phone.value && !cond.value) fill(p);
+    if (p && !phone.value && !cond.value && !root.querySelector('[name=phone_edited]').value && !root.querySelector('[name=condition_edited]').value) fill(p);
   }).catch(ready);
 }
 
@@ -227,7 +254,8 @@ async function doctorPortal(main) {
     </div>`;
   drawOutbox();
   const $ = id => main.querySelector('#' + id);
-  const form = $('new'); wireTypePick(form); wireDraft(form, 'log');
+  const form = $('new');
+  wireSessionDraft(form, 'log');
   $('go-log').onclick = () => { // the main job, one tap from the top: jump to the form and start typing
     form.scrollIntoView({ block: 'start' });
     form.querySelector('input:not([type=hidden]), select, textarea')?.focus({ preventScroll: true });
@@ -265,9 +293,9 @@ async function doctorPortal(main) {
     main.querySelectorAll('[data-open]').forEach(b => b.onclick = () => visitModal(visits.find(a => a.id == b.dataset.open), refresh));
   };
   const loadSessions = async () => {
-    const sessions = await listSessions({ doctorId: u.id, from: allSessions ? null : addDays(td, -30) });
+    const sessions = await listSessions({ doctorId: u.id, from: allSessions ? null : addDays(td, -29), to: td });
     recent = sessions;
-    countUp($('b-month'), sessions.filter(s => s.session_date >= addDays(td, -30)).length);
+    countUp($('b-month'), inRange(sessions, addDays(td, -29), td).length);
     $('count').textContent = t(allSessions ? 'portal.total' : 'today.last30', { n: sessions.length });
     $('older').hidden = allSessions;
     $('mine').innerHTML = sessions.length ? sessionRows(sessions, { showDoctor: false, editable: true })
@@ -281,15 +309,16 @@ async function doctorPortal(main) {
   onSubmit(form, async () => {
     const b = formData(form);
     sessionPayload(b); // check the form first (shows what's missing)
-    b.client_ref = newRef();
     try {
       const r = await addSession(b, u.id);
       toast(t(r.linkedVisit ? 'portal.thanksLinked' : 'portal.thanks'));
     } catch (e) {
       if (!(e.network || isNetworkError(e))) throw e;
+      if (state.user?.id !== u.id) throw new Error(t('err.login'));
       queueOutbox({ kind: 'session', data: b, doctorId: u.id }); // no connection: keep it and send it later
       toast(t('outbox.queued'));
     }
+    if (state.user?.id !== u.id) return;
     clearDraft('log');
     const keep = form.querySelector('[name=session_type]').value;
     form.reset(); form.querySelector('[name=session_type]').value = keep;
@@ -348,12 +377,13 @@ async function sessionsPage(main) {
     };
     const month = today().slice(0, 7);
     const thisMonth = sessions.filter(s => s.session_date.startsWith(month)).length;
-    const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+    const active = doctors.filter(d => d.active && d.role === 'doctor');
+    const seen = new Set(sessions.map(s => s.doctor_id));
     f('stats').innerHTML = [
       [sessions.length, t('sessions.stat.filtered')],
       [thisMonth, t('sessions.stat.month')],
-      [sessions.filter(s => s.session_date >= weekAgo).length, t('sessions.stat.week')],
-      [`<bdi dir="ltr">${new Set(sessions.map(s => s.doctor_id)).size} / ${doctors.filter(d => d.active && d.role === 'doctor').length}</bdi>`, t('sessions.stat.active')],
+      [inRange(sessions, addDays(today(), -6), today()).length, t('sessions.stat.week')],
+      [`<bdi dir="ltr">${active.filter(d => seen.has(d.id)).length} / ${active.length}</bdi>`, t('sessions.stat.active')],
     ].map(([n, l]) => `<div class="stat"><div class="n">${n}</div><div class="l">${l}</div></div>`).join('');
 
     if (state.sessionsView === 'list') {
@@ -379,10 +409,13 @@ async function sessionsPage(main) {
   main.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { state.sessionsView = b.dataset.view; setView(); load(); });
   f('add').onclick = () => modal(`<h2>${t('sessions.addTitle')}</h2><form>${sessionFormHtml({}, { doctors, fees: true })}<div class="error" role="alert"></div>
       <div class="actions"><button type="button" class="btn ghost" data-close>${t('common.cancel')}</button><button class="btn">${t('sessions.addBtn')}</button></div></form>`, (m, close) => {
-    const form = m.querySelector('form'); wireTypePick(form); wireDraft(form, 'add-session');
+    const form = m.querySelector('form'), owner = state.user.id;
+    wireSessionDraft(form, 'add-session');
     onSubmit(form, async () => {
-      const b = formData(form); b.client_ref = newRef();
+      const b = formData(form);
+      if (state.user?.id !== owner) throw new Error(t('err.login'));
       const r = await addSession(b, b.doctor_id);
+      if (state.user?.id !== owner) return;
       clearDraft('add-session'); close(); toast(t(r.linkedVisit ? 'sessions.addedLinked' : 'sessions.added')); load();
     });
   });

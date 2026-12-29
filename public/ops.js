@@ -63,7 +63,7 @@ async function activityPage(main) {
   const list = rows.filter(d => d.active), off = rows.filter(d => !d.active);
   const ok = list.filter(d => !flags(d).length).length;
   main.querySelector('#act').innerHTML = !rows.length ? `<div class="card empty">${t('doctors.none')}</div>` : `
-    <div class="stats">${kpi(list.length, t('act.k.doctors'))}${kpi(ok, t('act.k.ok'))}${kpi(list.length - ok, t('act.k.attention'))}${kpi(list.filter(d => d.last_seen && Date.now() - new Date(d.last_seen) < 864e5).length, t('act.k.today'))}</div>
+    <div class="stats">${kpi(list.length, t('act.k.doctors'))}${kpi(ok, t('act.k.ok'))}${kpi(list.length - ok, t('act.k.attention'))}${kpi(list.filter(d => d.last_seen && new Date(d.last_seen).toLocaleDateString('en-CA') === today()).length, t('act.k.today'))}</div>
     <div class="card"><div class="table-wrap cards"><table>
       <thead><tr><th>${t('th.doctor')}</th><th>${t('act.th.seen')}</th><th>${t('act.th.days')}</th><th>${t('act.th.sessions')}</th><th>${t('act.th.delay')}</th><th>${t('act.th.flags')}</th><th></th></tr></thead>
       <tbody>${list.map(d => `<tr>
@@ -82,8 +82,8 @@ async function activityPage(main) {
 // ---------- founders: one inbox for every new patient ----------
 async function inboxItems() {
   const [reqs, refs] = await Promise.all([
-    sb.from('patient_requests').select('*').eq('status', 'open').order('created_at', { ascending: true }).limit(200).then(check),
-    listReferrals().then(all => all.filter(r => r.status === 'new')),
+    allPages(() => sb.from('patient_requests').select('*').eq('status', 'open').order('created_at').order('id')),
+    listReferrals('new'),
   ]);
   const items = [
     ...reqs.map(r => ({ kind: 'req', r, at: r.opened_at || r.created_at, urgent: needsFounders(r) })),
@@ -145,7 +145,7 @@ async function refreshInboxBadge() {
   let n = 0;
   try {
     const [reqs, refs] = await Promise.all([
-      sb.from('patient_requests').select('id, status, reason, opened_at, created_at').eq('status', 'open').then(check),
+      allPages(() => sb.from('patient_requests').select('id, status, reason, opened_at, created_at').eq('status', 'open').order('id')),
       sb.from('referrals').select('id', { count: 'exact', head: true }).eq('status', 'new'),
     ]);
     n = reqs.filter(needsFounders).length + (refs.count || 0);
@@ -172,7 +172,11 @@ async function moneyPage(main) {
   (async () => {
     const el = main.querySelector('#m-month');
     try {
-      const [cur, old] = await Promise.all([listSessions({ from: opsMonthStart(ym), to: opsMonthEnd(ym) }), listSessions({ from: opsMonthStart(prev), to: opsMonthEnd(prev) })]);
+      const end = ym === today().slice(0,7) ? today() : opsMonthEnd(ym);
+      const previousEnd = end === opsMonthEnd(ym) ? opsMonthEnd(prev) :
+        [prev + end.slice(7), opsMonthEnd(prev)].sort()[0];
+      const [cur, old] = await Promise.all([listSessions({ from: opsMonthStart(ym), to: end }),
+        listSessions({ from: opsMonthStart(prev), to: previousEnd })]);
       const sum = (l, k) => l.reduce((a, s) => a + (Number(s[k]) || 0), 0);
       const noPrice = cur.filter(s => s.price == null).length;
       const byDoc = new Map();

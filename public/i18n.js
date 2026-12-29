@@ -102,6 +102,8 @@ const STRINGS = {
 
     'err.login': 'Please log in again', 'err.notAllowed': 'Not allowed',
     'err.invalid': 'Some fields are too long or invalid',
+    'outbox.storage': 'Could not save on this device. Keep the form open and reconnect before retrying.', 'ref.err.date': 'Choose today or a later date.',
+    'sched.samePatient': 'Keep the booked patient. Edit the appointment first to change patients.', 'hist.feeCheck': 'Older deletions may have no saved fee. Verify the price and commission after restoring.',
     'err.network': "Can't reach the server. Check your internet connection.",
     'err.fnMissing': "This feature needs its server function, which isn't set up yet.",
     'err.wrongLogin': 'Wrong username or password', 'err.tooMany': 'Too many attempts. Try again in a few minutes.',
@@ -674,6 +676,8 @@ const STRINGS = {
 
     'err.login': 'يرجى تسجيل الدخول مرة أخرى', 'err.notAllowed': 'غير مسموح',
     'err.invalid': 'بعض الحقول طويلة جداً أو غير صالحة',
+    'outbox.storage': 'تعذّر الحفظ على هذا الجهاز. اترك النموذج مفتوحًا وأعد المحاولة عند عودة الاتصال.', 'ref.err.date': 'اختر اليوم أو تاريخًا لاحقًا.',
+    'sched.samePatient': 'أبقِ المريض المحجوز. لتغيير المريض عدّل الموعد أولًا.', 'hist.feeCheck': 'قد لا تتوفر رسوم الجلسات المحذوفة سابقًا. راجع السعر والعمولة بعد الاسترجاع.',
     'err.network': 'تعذّر الوصول إلى الخادم. تحقق من اتصال الإنترنت.',
     'err.fnMissing': 'هذه الميزة تحتاج إلى وظيفة على الخادم غير جاهزة بعد.',
     'err.wrongLogin': 'اسم المستخدم أو كلمة المرور غير صحيحة', 'err.tooMany': 'محاولات كثيرة. حاول مرة أخرى بعد بضع دقائق.',
@@ -1171,6 +1175,7 @@ const SERVER_MESSAGES_AR = {
   'Could not reset the password': 'تعذّر إعادة تعيين كلمة المرور',
   'Server error': 'حدث خطأ في الخادم',
   'Visit not found': 'الموعد غير موجود',
+  'The booked patient has changed': 'تغيّر المريض المحجوز. حدّث المواعيد ثم راجع الحجز.',
   'This visit is already closed': 'هذا الموعد مغلق بالفعل',
   'Not allowed': 'غير مسموح',
   'Not allowed or no longer exists': 'غير مسموح أو لم يعد موجوداً',

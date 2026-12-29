@@ -12,10 +12,12 @@ const inBell = n => n.kind !== 'message';
 
 // ---------- data ----------
 async function loadNotifs() {
+  const owner = notif.uid;
   const { data, error } = await sb.from('notifications').select('*').neq('kind', 'message').order('created_at', { ascending: false }).limit(NOTIF_LIMIT);
-  if (error) return;
+  if (error || owner !== notif.uid) return;
   notif.list = data || []; notif.loaded = true;
   const { count } = await sb.from('notifications').select('id', { count: 'exact', head: true }).neq('kind', 'message').is('read_at', null);
+  if (owner !== notif.uid) return;
   notif.unread = count ?? notif.list.filter(n => !n.read_at).length;
   drawBell();
 }
@@ -45,15 +47,23 @@ async function markRead(ids) {
   const now = new Date().toISOString();
   const fresh = notif.list.filter(n => ids.includes(n.id) && !n.read_at);
   if (!fresh.length) return;
+  const owner = notif.uid;
+  const { error } = await sb.from('notifications').update({ read_at: now }).in('id', fresh.map(n => n.id));
+  if (owner !== notif.uid) return;
+  if (error) { toast(friendly(error)); return; }
   fresh.forEach(n => { n.read_at = now; });
   notif.unread = Math.max(0, notif.unread - fresh.length); drawBell();
-  await sb.from('notifications').update({ read_at: now }).in('id', fresh.map(n => n.id));
+  if (notif.open) drawNotifPanel();
 }
 async function markAllRead() {
   const now = new Date().toISOString();
+  const owner = notif.uid;
+  const { error } = await sb.from('notifications').update({ read_at: now }).neq('kind', 'message').is('read_at', null);
+  if (owner !== notif.uid) return;
+  if (error) { toast(friendly(error)); return; }
   notif.list.forEach(n => { n.read_at ||= now; }); notif.unread = 0; drawBell();
   if (notif.open) drawNotifPanel();
-  await sb.from('notifications').update({ read_at: now }).is('read_at', null);
+  loadNotifs();
 }
 
 // ---------- words ----------

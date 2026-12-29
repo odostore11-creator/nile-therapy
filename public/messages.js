@@ -40,7 +40,7 @@ function onMsgIn(m) {
   if (!m || m.recipient_id !== msg.uid) return;
   if (inThreadWith(m.sender_id)) {
     if (!msg.list.some(x => x.id === m.id)) { msg.list.push(m); drawBubbles(true); }
-    sb.rpc('read_messages', { p_with: m.sender_id }).then(() => {});
+    markThreadRead(m.sender_id);
   } else { msg.unread += 1; drawMsgBadge(); }
   bumpContact(m.sender_id, m, !inThreadWith(m.sender_id));
 }
@@ -74,7 +74,9 @@ const msgArt = () => `<svg class="msg-art" viewBox="0 0 120 96" aria-hidden="tru
   <path d="M22 30h40M22 41h26" stroke="var(--brand)" stroke-width="4" stroke-linecap="round" opacity=".35"/></svg>`;
 
 async function loadContacts() {
+  const owner = msg.uid;
   const { data, error } = await sb.rpc('message_contacts');
+  if (owner !== msg.uid) return;
   if (error) { const ul = document.getElementById('msg-contacts'); if (ul) ul.innerHTML = `<li class="msg-empty">${esc(friendly(error))}</li>`; return; }
   msg.contacts = data || [];
   drawContacts();
@@ -139,10 +141,11 @@ async function openThread(id) {
 }
 const msgDraftKey = id => `nt_msgdraft_${msg.uid}_${id}`;
 async function loadThread(id, quiet = false) {
+  const owner = msg.uid;
   const { data, error } = await sb.from('messages').select('*')
     .or(`and(sender_id.eq.${msg.uid},recipient_id.eq.${id}),and(sender_id.eq.${id},recipient_id.eq.${msg.uid})`)
     .order('created_at', { ascending: false }).limit(200);
-  if (msg.withId !== id) return;
+  if (owner !== msg.uid || msg.withId !== id) return;
   if (error) { if (!quiet) { const s = document.getElementById('msg-scroll'); if (s) s.innerHTML = `<div class="msg-loading">${esc(friendly(error))}</div>`; } return; }
   const pending = msg.list.filter(m => m._pending || m._failed);
   msg.list = [...(data || []).reverse(), ...pending];
@@ -153,7 +156,10 @@ async function markThreadRead(id) {
   const had = msg.list.some(m => m.sender_id === id && !m.read_at);
   const c = msg.contacts?.find(x => x.id === id);
   if (!had && !c?.unread) return;
-  const { data } = await sb.rpc('read_messages', { p_with: id });
+  const owner = msg.uid, thread = msg.list;
+  const { data, error } = await sb.rpc('read_messages', { p_with: id });
+  if (owner !== msg.uid || thread !== msg.list) return;
+  if (error) { toast(friendly(error)); refreshMsgUnread(); return; }
   msg.list.forEach(m => { if (m.sender_id === id) m.read_at ||= new Date().toISOString(); });
   if (c) { msg.unread = Math.max(0, msg.unread - (c.unread || data || 0)); c.unread = 0; drawContacts(); }
   refreshMsgUnread();

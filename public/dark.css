@@ -105,7 +105,7 @@ html[data-theme="dark"] .modal-bg { background: rgba(0, 0, 0, .6); }
 
 /* print is always light */
 @media print {
-  html[data-theme="dark"] { --bg: #fff; --surface: #fff; --surface-2: #f3f6f6; --ink: #14303a; --muted: #557078; --line: #dae8e4; --line-soft: #e9f2ef; --brand: #0f7d74; --brand-ink: #0b4f5c; }
+  html[data-theme="dark"] { color-scheme: light !important; background: #fff; --bg: #fff; --surface: #fff; --surface-2: #f3f6f6; --ink: #14303a; --muted: #557078; --line: #dae8e4; --line-soft: #e9f2ef; --brand: #0f7d74; --brand-ink: #0b4f5c; }
   html[data-theme="dark"] body { background: #fff; }
 }
 

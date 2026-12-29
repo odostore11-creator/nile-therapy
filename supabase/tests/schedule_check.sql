@@ -50,9 +50,9 @@ begin
   update public.appointments set doctor_id = mona, appt_date = current_date + 2 where id = karim_appt;
   get diagnostics n = row_count;
   if n <> 1 then raise exception 'FAIL: founder could not move a visit'; end if;
-  failed := false;
-  begin update public.appointments set doctor_id = abd where id = karim_appt; exception when others then failed := true; end;
-  if not failed then raise exception 'FAIL: founder assigned a visit to a non-doctor'; end if;
+  update public.appointments set doctor_id = abd where id = karim_appt;
+  get diagnostics n = row_count;
+  if n <> 1 then raise exception 'FAIL: treating founder could not receive a visit'; end if;
   failed := false;
   begin insert into public.ai_actions (founder_id, kind, payload) values (abd, 'add_session', '{}'); exception when others then failed := true; end;
   if not failed then raise exception 'FAIL: browser could create AI actions'; end if;

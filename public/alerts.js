@@ -25,7 +25,7 @@ async function fetchNewVisits() {
 async function fetchAlerts() {
   if (!state.user) return [];
   if (state.user.role === 'doctor') return check(await sb.rpc('open_requests_for_me'));
-  const open = check(await sb.from('patient_requests').select('id, patient_name, reason, opened_at, status, preferred_date').eq('status', 'open'));
+  const open = await allPages(() => sb.from('patient_requests').select('id, patient_name, reason, opened_at, status, preferred_date').eq('status', 'open').order('id'));
   return open.filter(needsFounders);
 }
 

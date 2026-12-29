@@ -63,7 +63,7 @@ begin
   select count(*) into n from public.patient_requests where id = rid;
   if n <> 0 then raise exception 'FAIL: the doctor still sees a request that went back to the founders'; end if;
   reset role;
-  select count(*) into n from public.patient_requests where id = rid and status = 'open' and reason = 'visit_cancelled' and appointment_id is null and assigned_doctor_id is null;
+  select count(*) into n from public.patient_requests where id = rid and status = 'open' and reason = 'visit_cancelled' and appointment_id = a1 and assigned_doctor_id is null;
   if n <> 1 then raise exception 'FAIL: cancelling the visit did not reopen the request for the founders'; end if;
 
   -- Founders see every patient; the report's first-seen function works.
