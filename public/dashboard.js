@@ -307,7 +307,12 @@ async function reportPage(main, arg) {
   main.querySelector('#month').onchange = e => { if (e.target.value) location.hash = `#/report/${e.target.value}`; };
   main.querySelector('#print').onclick = () => window.print();
   main.querySelector('#excel').onclick = () => {
-    try { excelExport.report(ym, rows, m, patients.size, hours, report); }
+    try {
+      excelExport.report(ym, rows, m, patients.size, hours, {
+        ...report, days, newPatients, areas: topAreas(m, 6),
+        prepared: t('rep.generated', { date: fmtDate(td), name: state.user.full_name }),
+      });
+    }
     catch { toast(t('excel.error')); }
   };
 }

@@ -22,7 +22,7 @@ const sessions = [{
 }];
 async function readSheets() {
   const parts = fflate.unzipSync(new Uint8Array(await file.arrayBuffer()));
-  return Object.keys(parts).filter(p => p.startsWith('xl/worksheets/')).sort().map(p => fflate.strFromU8(parts[p]));
+  return Object.keys(parts).filter(p => /^xl\/worksheets\/sheet\d+\.xml$/.test(p)).sort().map(p => fflate.strFromU8(parts[p]));
 }
 for (const lang of ['ar','en']) {
   ctx.setLang(lang);
@@ -37,17 +37,51 @@ for (const lang of ['ar','en']) {
   assert.match(sheet, /r="J2"[^>]*><v>800\.5<\/v>/);
   assert.match(sheet, /r="K2"[^>]*><v>0<\/v>/);
   assert.ok(sheet.includes('A1:L2'));
-  excel.report('2026-05', [{ d: { full_name: 'Demo' }, n: 1, patients: 1, hours: 0.75, types: [1,0,0], last: '2026-05-01' }], sessions, 1, 0.75, {
+  const reportData = {
     monthName: 'May', current: 'May', previous: 'April', headline: 'Demo', newCount: 1,
-    metrics: [['Sessions',1,0]], peak: '1',
-  });
-  const [overview, summary, details] = await readSheets();
+    metrics: [['Sessions',1,0],['Patients',1,0]], peak: '1', prepared: 'Prepared by Demo',
+    days: [{label:'1',value:1},{label:'2',value:0}], newPatients: ['=A1 & اسم'],
+    areas: [{label:'A & B', value:1}],
+  };
+  excel.report('2026-05', [{ d: { full_name: 'Demo' }, n: 1, patients: 1, hours: 0.75, types: [1,0,0], last: '2026-05-01' }], sessions, 1, 0.75, reportData);
+  const sheets = await readSheets();
+  assert.equal(sheets.length, 2);
+  const [overview, details] = sheets;
   assert.ok(overview.includes('Demo'));
   assert.ok(overview.includes('April'));
-  assert.ok(!overview.includes('mergeCell'));
-  assert.ok(summary.includes('<v>0.75</v>'));
+  assert.ok(overview.includes('<mergeCell ref="A1:H1"/>'));
+  assert.ok(overview.includes('<v>0.75</v>'));
   assert.ok(details.includes('A1:I2'));
   assert.ok(!details.includes('800.5'));
+  assert.ok(overview.includes('Prepared by Demo'));
+  assert.ok(overview.includes('A &amp; B'));
+  assert.ok(overview.includes('=A1 &amp; اسم') && !overview.includes('<f>'));
+  assert.ok(!details.includes('mergeCell') && !details.includes('<drawing'));
+  const parts = fflate.unzipSync(new Uint8Array(await file.arrayBuffer()));
+  const styles = fflate.strFromU8(parts['xl/styles.xml']);
+  const formats = [...styles.split('<cellXfs')[1].split('</cellXfs>')[0].matchAll(/<xf .*?<\/xf>/g)].map(m => m[0]);
+  const rtlCell = (sheet, ref) => formats[Number(sheet.match(new RegExp('<c r="' + ref + '" s="(\\d+)"'))[1])].includes('readingOrder="2"');
+  assert.equal(rtlCell(overview,'A1'),lang === 'ar');
+  assert.equal(rtlCell(details,'D2'),lang === 'ar');
+  assert.equal(rtlCell(details,'C2'),false);
+  assert.equal(rtlCell(details,'A2'),false);
+  assert.equal(rtlCell(overview,'C5'),false);
+  const drawing = fflate.strFromU8(parts['xl/drawings/drawing1.xml']);
+  assert.equal(drawing.match(/<xdr:twoCellAnchor /g).length,3);
+  for (const [n,col,length] of [[1,'B',2],[2,'C',3],[3,'H',1]]) {
+    const chart = fflate.strFromU8(parts['xl/charts/chart' + n + '.xml']);
+    const [,column,start,end] = chart.match(/<c:val>.*?!\$([A-H])\$(\d+):\$[A-H]\$(\d+)/s);
+    assert.equal(column,col);
+    assert.equal(Number(end)-Number(start)+1,length);
+    assert.ok(overview.includes('r="' + col + start + '"'));
+    assert.ok(drawing.includes('r:id="rId' + n + '"'));
+  }
+  excel.report('2026-05', [], [], 0, 0, {
+    ...reportData, newCount:0, newPatients:[], areas:[], days:[{label:'1',value:0}], metrics:[['Sessions',0,0],['Patients',0,0]],
+  });
+  const empty = await readSheets();
+  assert.equal(empty.length,2);
+  assert.ok(empty.every(sheet => !sheet.includes('<drawing ') && !sheet.includes('NaN')));
 }
 ctx.isFounder = () => false;
 assert.throws(() => excel.sessions(sessions), /Not allowed/);
