@@ -386,7 +386,7 @@ async function sessionsPage(main) {
     };
     const month = today().slice(0, 7);
     const thisMonth = sessions.filter(s => s.session_date.startsWith(month)).length;
-    const active = doctors.filter(d => d.active && d.role === 'doctor');
+    const active = doctors.filter(d => d.active);
     const seen = new Set(sessions.map(s => s.doctor_id));
     f('stats').innerHTML = [
       [sessions.length, t('sessions.stat.filtered')],

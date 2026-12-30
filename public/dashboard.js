@@ -105,7 +105,7 @@ async function overviewPage(main) {
   // nothing to log yet, so they aren't listed. Each row also shows the last login, so "no sessions" isn't read as "never logged in".
   const lastSeen = new Map(seen.map(a => [a.id, a.last_seen || a.last_sign_in]));
   const hasVisits = new Set([...upcoming, ...unclosed].map(a => a.doctor_id));
-  const quiet = active.map(d => ({ d, days: d.stats.last_session ? daysBetween(d.stats.last_session, td) : null }))
+  const quiet = active.filter(d => d.id !== state.user.id).map(d => ({ d, days: d.stats.last_session ? daysBetween(d.stats.last_session, td) : null }))
     .filter(x => (x.days === null && hasVisits.has(x.d.id)) || x.days >= 7).sort((a, b) => (b.days ?? 1e9) - (a.days ?? 1e9));
 
   const first = state.user.full_name.replace(/^(Dr\.?|د\.)\s*/i, '').split(' ')[0];
@@ -265,7 +265,7 @@ async function reportPage(main, arg) {
     const ds = m.filter(s => s.doctor_id === d.id);
     return { d, n: ds.length, patients: new Set(ds.map(pkey)).size, hours: ds.reduce((a, s) => a + (s.duration_min || 0), 0) / 60,
       types: TYPE_ORDER.map(k => ds.filter(s => s.session_type === k).length), last: ds.reduce((a, s) => (s.session_date > a ? s.session_date : a), '') };
-  }).filter(r => r.n || (r.d.active && r.d.role === 'doctor')).sort((a, b) => b.n - a.n); // founders show only in months they treated someone
+  }).filter(r => r.n || r.d.active).sort((a, b) => b.n - a.n);
   const days = Array.from({ length: daysBetween(start, end) + 1 }, (_, i) => {
     const day = addDays(start, i), v = m.filter(s => s.session_date === day).length;
     return { value: v, current: day === td, label: String(i + 1), title: `${fmtDay(day, { weekday: 'short', day: 'numeric', month: 'short' })}: ${v}` };

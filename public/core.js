@@ -419,18 +419,16 @@ async function deleteSession(id) {
 const statsFor = s => ({ total: s?.total ?? 0, this_month: s?.this_month ?? 0, patients: s?.patients ?? 0, last_session: s?.last_session ?? null });
 async function listDoctors() {
   const [docs, stats] = await Promise.all([
-    sb.from('profiles').select('*').eq('role', 'doctor').order('active', { ascending: false }).order('full_name'),
+    sb.from('profiles').select('*').in('role', ['doctor', 'admin']).order('active', { ascending: false }).order('full_name'),
     sb.from('doctor_stats').select('*'),
   ]);
   const byId = new Map(check(stats).map(s => [s.doctor_id, s]));
   return check(docs).map(d => ({ ...d, stats: statsFor(byId.get(d.id)) }));
 }
-// Everyone who can be given a patient or a visit: the doctors plus the founders (founders treat patients too).
-// Founders come last and carry role 'admin'; use whoLabel() to show "· Founder" next to their name.
+// One roster for history and assignment. Pickers restrict new assignments to active staff.
 async function listTreaters() {
-  const [docs, founders] = await Promise.all([listDoctors(),
-    sb.from('profiles').select('*').eq('role', 'admin').eq('active', true).order('full_name').then(check)]);
-  return [...docs, ...founders.map(f => ({ ...f, stats: statsFor(null) }))];
+  const staff = await listDoctors();
+  return staff.sort((a, b) => Number(a.role === 'admin') - Number(b.role === 'admin'));
 }
 const whoLabel = d => d.role === 'admin' ? `${d.full_name} · ${t('role.founder')}` : d.full_name;
 
@@ -443,7 +441,7 @@ function avatarHtml(p, cls = '') {
 
 async function getDoctor(id, from = null) {
   const [doc, stats, sessions] = await Promise.all([
-    sb.from('profiles').select('*').eq('id', id).eq('role', 'doctor').maybeSingle(),
+    sb.from('profiles').select('*').eq('id', id).in('role', ['doctor', 'admin']).maybeSingle(),
     sb.from('doctor_stats').select('*').eq('doctor_id', id).maybeSingle(),
     listSessions({ doctorId: id, from }),
   ]);
@@ -458,6 +456,12 @@ async function getDoctor(id, from = null) {
   }
   const patients = [...byPatient.values()].sort((a, b) => b.last.localeCompare(a.last));
   return { doctor: { ...d, stats: statsFor(check(stats)) }, sessions, patients };
+}
+async function updateMyClinicalProfile(b) {
+  check(await sb.rpc('update_my_clinical_profile', {
+    p_title: b.title, p_specialty: b.specialty, p_phone: b.phone,
+    p_area: b.area, p_availability: b.availability, p_bio: b.bio,
+  }));
 }
 async function updateDoctor(id, b) {
   const rows = check(await sb.from('profiles').update({

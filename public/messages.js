@@ -120,7 +120,7 @@ async function openThread(id) {
       <a class="icon-btn msg-back" href="#/messages" aria-label="${esc(t('msg.back'))}">${icon('back')}</a>
       ${avatarHtml(c, 'sm')}
       <div class="msg-who"><b dir="auto">${esc(c.full_name)}</b><span class="muted" dir="auto">${esc(roleLine(c))}</span></div>
-      ${isFounder() && c.role === 'doctor' ? `<a class="btn ghost sm" href="#/doctors/${c.id}">${t('msg.profile')}</a>` : ''}
+      ${isFounder() && ['doctor', 'admin'].includes(c.role) ? `<a class="btn ghost sm" href="#/doctors/${c.id}">${t('msg.profile')}</a>` : ''}
     </header>
     <div class="msg-scroll" id="msg-scroll" role="log" aria-live="polite" aria-label="${esc(t('msg.convWith', { name: c.full_name }))}"><div class="msg-loading">${t('common.loading')}</div></div>
     <form class="msg-compose" id="msg-form" autocomplete="off">

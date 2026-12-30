@@ -3,10 +3,14 @@
 // Shared helpers come from core.js; all interface text from i18n.js (use t('key')).
 
 // ---------- admin: doctors ----------
+function founderBadge(d) {
+  return d.role === 'admin' ? `<span class="pill">${t('role.founder')}</span> ` : '';
+}
+
 function doctorFormHtml(d = {}) {
   return `
     <div class="grid2">
-      <div class="field"><label>${t('doc.fullName')}</label><input name="full_name" required dir="auto" value="${esc(d.full_name)}" placeholder="${esc(t('doc.fullName.ph'))}"></div>
+      <div class="field"><label>${t('doc.fullName')}</label><input name="full_name" ${d.role === 'admin' ? 'disabled' : 'required'} dir="auto" value="${esc(d.full_name)}" placeholder="${esc(t('doc.fullName.ph'))}"></div>
       ${d.id ? `<div class="field"><label>${t('doc.username')}</label><input value="${esc(d.username)}" dir="ltr" disabled></div>`
              : `<div class="field"><label>${t('doc.usernameNew')}</label><input name="username" dir="ltr" autocapitalize="none" spellcheck="false" required pattern="[a-zA-Z0-9._\\-]{3,40}" placeholder="dr.firstname"></div>`}
     </div>
@@ -49,7 +53,7 @@ function contactButtons(name, phone) {
 }
 
 async function doctorsPage(main) {
-  main.innerHTML = `<div class="head"><div><h1>${t('doctors.title')}</h1><p class="muted">${t('doctors.sub')}</p></div><button class="btn" id="add">${t('doctors.add')}</button></div><div id="grid" class="doc-grid"></div>`;
+  main.innerHTML = `<div class="head"><div><h1>${t('doctors.title')}</h1><p class="muted">${t('doctors.sub')}</p></div><button class="btn add-doctor" id="add">${t('doctors.add')}</button></div><div id="grid" class="doc-grid"></div>`;
   const load = async () => {
     let doctors;
     main.querySelector('#grid').innerHTML ||= skeleton('cards', 4);
@@ -58,7 +62,7 @@ async function doctorsPage(main) {
     main.querySelector('#grid').innerHTML = doctors.length ? doctors.map(d => `
       <div class="card doc">
         <div class="doc-top">${avatarHtml(d)}
-          <div><h3 dir="auto"><a class="doc-link" href="#/doctors/${d.id}">${esc(d.full_name)}</a></h3><div class="muted small" dir="auto">${esc(d.specialty || d.title)}</div></div></div>
+          <div><h3 dir="auto"><a class="doc-link" href="#/doctors/${d.id}">${esc(d.full_name)}</a></h3><div class="muted small" dir="auto">${founderBadge(d)}${esc(d.specialty || d.title)}</div></div></div>
         <div class="muted small" style="margin-bottom:12px"><span dir="auto">${esc(d.area || '—')}</span> ${d.active ? '' : `<span class="pill off">${t('doctors.inactive')}</span>`}
           ${hoursHtml(d.availability)}</div>
         <div class="doc-nums"><div><b>${d.stats.total}</b><span>${t('doctors.n.sessions')}</span></div><div><b>${d.stats.this_month || 0}</b><span>${t('doctors.n.month')}</span></div><div><b>${d.stats.patients}</b><span>${t('doctors.n.patients')}</span></div></div>
@@ -80,14 +84,18 @@ async function doctorProfile(main, id) {
   let allHistory = false;
   const load = async () => {
     const { doctor: d, sessions, patients } = await getDoctor(id, allHistory ? null : addDays(today(), -180));
+    const founder = d.role === 'admin';
+    const own = founder && d.id === state.user.id;
+    const canEdit = !founder || (own && d.active);
+    const canRemind = !own && d.active;
     main.innerHTML = `
       <div class="head"><div><a href="#/doctors" class="small">${t('profile.back')}</a><h1 dir="auto" style="margin-top:6px">${esc(d.full_name)}</h1></div>
-        <div class="doctor-actions"><button class="btn ghost" id="remind">${icon('bell')} ${t('remind.profileBtn')}</button><button class="btn ghost" id="remind-wa">${t('remind.whatsapp')}</button><button class="btn ghost" id="reset">${t('profile.reset')}</button><button class="btn" id="edit">${t('profile.edit')}</button></div></div>
+        <div class="doctor-actions">${canRemind ? `<button class="btn ghost" id="remind">${icon('bell')} ${t('remind.profileBtn')}</button><button class="btn ghost" id="remind-wa">${t('remind.whatsapp')}</button>` : ''}${!founder ? `<button class="btn ghost" id="reset">${t('profile.reset')}</button>` : ''}${canEdit ? `<button class="btn" id="edit">${t('profile.edit')}</button>` : ''}</div></div>
       <div class="profile">
         <aside class="card">
           ${avatarHtml(d, 'lg')}
           <h2 style="margin-top:14px" dir="auto">${esc(d.full_name)}</h2>
-          <div class="muted"><span dir="auto">${esc(d.title)}</span> ${d.active ? '' : `<span class="pill off">${t('doctors.inactive')}</span>`}</div>
+          <div class="muted">${founderBadge(d)}<span dir="auto">${esc(d.title)}</span> ${d.active ? '' : `<span class="pill off">${t('doctors.inactive')}</span>`}</div>
           <dl class="kv">
             <dt>${t('doc.username')}</dt><dd><bdi dir="ltr">@${esc(d.username)}</bdi></dd>
             <dt>${t('doc.specialty')}</dt><dd dir="auto">${esc(d.specialty || '—')}</dd>
@@ -114,12 +122,19 @@ async function doctorProfile(main, id) {
       </div>`;
     main.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => editSessionModal(sessions.find(s => s.id == b.dataset.edit), load));
     const ah = main.querySelector('#allhist'); if (ah) ah.onclick = () => { allHistory = true; ah.disabled = true; load(); };
-    main.querySelector('#edit').onclick = () => modal(`<h2>${t('profile.edit')}</h2><form>${doctorFormHtml(d)}
-        <label style="display:flex;gap:8px;align-items:center;margin-bottom:14px"><input type="checkbox" name="active" ${d.active ? 'checked' : ''} style="width:auto"> ${t('profile.active')}</label>
+    if (canEdit) main.querySelector('#edit').onclick = () => modal(`<h2>${t('profile.edit')}</h2><form>${doctorFormHtml(d)}
+        ${founder ? '' : `<label style="display:flex;gap:8px;align-items:center;margin-bottom:14px"><input type="checkbox" name="active" ${d.active ? 'checked' : ''} style="width:auto"> ${t('profile.active')}</label>`}
         <div class="error" role="alert"></div><div class="actions"><button type="button" class="btn ghost" data-close>${t('common.cancel')}</button><button class="btn">${t('common.save')}</button></div></form>`, (m, close) => {
       const form = m.querySelector('form');
       onSubmit(form, async () => {
-        const body = formData(form); body.active = form.active.checked;
+        const body = formData(form);
+        if (founder) {
+          if (!isFounder() || state.user.id !== id) throw new Error(t('err.notAllowed'));
+          await updateMyClinicalProfile(body);
+          close(); toast(t('profile.saved')); load();
+          return;
+        }
+        body.active = form.active.checked;
         const turningOff = d.active && !body.active;
         let upcoming = [];
         if (turningOff) {
@@ -132,9 +147,9 @@ async function doctorProfile(main, id) {
       });
     });
     const remindDays = d.stats.last_session ? daysBetween(d.stats.last_session, today()) : null;
-    main.querySelector('#remind').onclick = e => remindDoctor(d, remindDays, e.currentTarget);
-    main.querySelector('#remind-wa').onclick = () => remindWhatsApp(d, remindDays);
-    main.querySelector('#reset').onclick = async () => {
+    if (canRemind) main.querySelector('#remind').onclick = e => remindDoctor(d, remindDays, e.currentTarget);
+    if (canRemind) main.querySelector('#remind-wa').onclick = () => remindWhatsApp(d, remindDays);
+    if (!founder) main.querySelector('#reset').onclick = async () => {
       if (!await confirmAction({ title: t('confirm.reset', { name: d.full_name }), message: t('confirm.resetMsg'), confirm: t('profile.reset') })) return;
       try { showCredentials(t('profile.newPw'), await callFunction('admin-doctors', { action: 'reset_password', doctor_id: id })); }
       catch (err) { toast(err.message); }

@@ -198,7 +198,7 @@ function dailySearch(nav, quick = false) {
         group('nav.patients', people.filter(p => dailyMatch(term, p.full_name, p.phone)).slice(0, 6).map(p =>
           ['users', p.full_name, () => () => patientProfile(p.id), p.phone]));
         group('nav.doctors', docs.filter(d => dailyMatch(term, d.full_name, d.username, d.phone)).slice(0, 5).map(d =>
-          ['steth', d.full_name, () => () => { location.hash = '#/doctors/' + d.id; }, d.phone]));
+          ['steth', whoLabel(d), () => () => { location.hash = '#/doctors/' + d.id; }, d.phone]));
         group('nav.inbox', requests.filter(({r}) => dailyMatch(term, r.patient_name, r.phone, r.address)).slice(0, 5).map(item =>
           ['pin', item.r.patient_name, () => () => dailyAssign(item, liveRefresh), item.kind === 'ref' ? t('inbox.newReferral') : item.r.address]));
         group('day.planned', visits);

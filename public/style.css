@@ -567,6 +567,7 @@ body { background: linear-gradient(180deg, #e6f4f0 0, var(--bg) 380px) no-repeat
   .head > div:last-child:not(:first-child) > .btn { flex: 1 1 0; }
   .head .btn { padding: 10px 12px; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .head > .btn { width: 100%; }
+  .head > .btn.add-doctor { flex: 0 0 100%; }
   .card { padding: 16px; }
   .card.chat, .card.group, .card.hist-list { padding: 0; }
   /* numbers at the top */
