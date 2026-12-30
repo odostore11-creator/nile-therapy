@@ -91,6 +91,11 @@ async function inboxItems() {
   ];
   return items.sort((a, b) => (b.urgent - a.urgent) || (new Date(a.at) - new Date(b.at)));
 }
+function requestReason(r) {
+  return needsFounders(r)
+    ? t({ out_of_area: 'req.st.outOfArea', visit_cancelled: 'req.st.visitCancelled', no_location: 'req.st.noLocation', no_area: 'req.st.noArea' }[r.reason] || 'req.st.overdue')
+    : t('req.st.waiting', { n: minutesLeft(r) });
+}
 async function inboxPage(main) {
   main.innerHTML = `<div class="head"><div><h1>${t('inbox.title')}</h1><p class="muted">${t('inbox.sub')}</p></div><a class="btn ghost" href="#/coverage">${t('inbox.map')}</a></div><div id="inbox">${skeleton('list', 3)}</div>`;
   const box = main.querySelector('#inbox');
@@ -101,7 +106,7 @@ async function inboxPage(main) {
     const card = ({ kind, r, at }) => {
       const src = kind === 'ref' ? `<span class="src src-partner">${t('inbox.src.partner')}: <bdi>${esc(r.partner?.full_name || '')}</bdi></span>`
         : `<span class="src ${r.source === 'website' ? 'src-web' : 'src-manual'}">${t(r.source === 'website' ? 'inbox.src.web' : 'inbox.src.manual')}</span>`;
-      const why = kind === 'req' ? (needsFounders(r) ? t({ out_of_area: 'req.st.outOfArea', visit_cancelled: 'req.st.visitCancelled', no_location: 'req.st.noLocation', no_area: 'req.st.noArea' }[r.reason] || 'req.st.overdue') : t('req.st.waiting', { n: minutesLeft(r) })) : t('inbox.newReferral');
+      const why = kind === 'req' ? requestReason(r) : t('inbox.newReferral');
       const place = [kind === 'ref' ? govName(r.governorate) : (r.governorate || ''), r.address].filter(Boolean).join(' · ');
       return `<article class="card inbox-card" data-kind="${kind}" data-id="${r.id}">
         <div class="ib-top">${src}<span class="muted small">${t('inbox.waited', { t: ago(at) })}</span></div>
@@ -155,7 +160,58 @@ async function refreshInboxBadge() {
 }
 
 // ---------- founders: money ----------
+// Fill one missing price at a time. Never overwrite an existing price or a commission.
+async function fillMissingPrice(session, value) {
+  if (!isFounder() || session.price != null) throw Error(t('err.notAllowed'));
+  const price = feeNum(value);
+  if (price == null) throw Error(t('err.fee'));
+  const fees = sb.from('session_fees');
+  const result = await (session.fee
+    ? fees.update({ price }).eq('session_id', session.id).is('price', null)
+    : fees.insert({ session_id: session.id, price })).select('session_id');
+  if (result.error?.code === '23505' || !check(result)?.length) throw Error(t('review.changed'));
+  return price;
+}
+
+function priceReview(rows, ym, refresh) {
+  const owner = state.user;
+  if (!isFounder()) return;
+  modal(`${dailyTitle('money.k.noPrice')}
+    <p class="muted small">${esc(monthName(ym))} · ${t('review.help')}</p>
+    <div data-price-list></div>`, (m, close) => {
+    const list = m.querySelector('[data-price-list]');
+    const active = () => m.isConnected && state.user === owner && state.moneyMonth === ym;
+    const append = () => {
+      list.replaceChildren();
+      for (const s of rows.filter(s => s.price == null).slice(0, 20)) {
+        const form = document.createElement('form');
+        form.className = 'price-review';
+        form.innerHTML = `<strong dir="auto">${esc(s.patient_name)}</strong>
+          <div class="small muted"><bdi>${esc(s.doctor_name)}</bdi> · ${fmtDate(s.session_date)} ${s.session_time ? fmtClock(s.session_time) : ''}</div>
+          <div><input name="amount" aria-label="${esc(t('fee.price'))}" placeholder="${esc(t('fee.price'))}" type="number" inputmode="numeric" dir="ltr" required min="0" max="1000000">
+          <button class="btn sm">${t('common.save')}</button></div><div class="error" role="alert"></div>`;
+        list.append(form);
+        onSubmit(form, async () => {
+          if (!active() || !form.isConnected) return;
+          const price = await fillMissingPrice(s, form.elements.amount.value);
+          if (state.user !== owner || state.moneyMonth !== ym) return;
+          s.price = price;
+          refresh();
+          if (!active()) return;
+          form.remove();
+          toast(t('plan.updated'));
+          if (!list.childElementCount) append();
+        });
+      }
+      if (!list.childElementCount) close();
+    };
+    append();
+  });
+}
+
 async function moneyPage(main) {
+  const owner = state.user;
+  if (!isFounder()) return;
   state.moneyMonth ??= today().slice(0, 7);
   const ym = state.moneyMonth, prev = opsShiftMonth(ym, -1);
   main.innerHTML = `<div class="head"><div><h1>${t('money.title')}</h1><p class="muted">${t('money.sub')}</p></div>
@@ -164,8 +220,10 @@ async function moneyPage(main) {
     <h2 class="m-h">${t('money.defaultsTitle')}</h2><p class="muted small">${t('money.defaultsSub')}</p><div id="m-defaults" class="card">${skeleton('list', 1)}</div>
     <h2 class="m-h">${t('money.techTitle')}</h2><p class="muted small">${t('money.techSub')}</p><div id="m-tech" class="card">${skeleton('list', 1)}</div>`;
   main.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { state.moneyMonth = opsShiftMonth(ym, Number(b.dataset.m)); moneyPage(main); });
+  const monthSlot = main.querySelector('#m-month');
   let doctors = [];
   try { doctors = await listTreaters(); } catch { /* names fall back to '?' */ }
+  if (!monthSlot.isConnected || owner !== state.user) return;
   const name = id => doctors.find(d => d.id === id)?.full_name || '?';
 
   // This month
@@ -178,18 +236,24 @@ async function moneyPage(main) {
       const [cur, old] = await Promise.all([listSessions({ from: opsMonthStart(ym), to: end }),
         listSessions({ from: opsMonthStart(prev), to: previousEnd })]);
       const sum = (l, k) => l.reduce((a, s) => a + (Number(s[k]) || 0), 0);
-      const noPrice = cur.filter(s => s.price == null).length;
-      const byDoc = new Map();
-      cur.forEach(s => { const x = byDoc.get(s.doctor_id) || { n: 0, price: 0, com: 0 }; x.n++; x.price += Number(s.price) || 0; x.com += Number(s.commission) || 0; byDoc.set(s.doctor_id, x); });
-      el.innerHTML = `<div class="stats">
-          ${kpi(fmtNum(cur.length), t('money.k.sessions'), delta(cur.length, old.length))}
-          ${kpi(egp(sum(cur, 'price')), t('money.k.revenue'), delta(sum(cur, 'price'), sum(old, 'price')))}
-          ${kpi(egp(sum(cur, 'commission')), t('money.k.commission'), delta(sum(cur, 'commission'), sum(old, 'commission')))}
-          ${kpi(fmtNum(noPrice), t('money.k.noPrice'), noPrice ? `<a href="#/sessions">${t('money.fixPrices')}</a>` : '')}</div>
-        ${byDoc.size ? `<div class="card"><div class="table-wrap cards"><table><thead><tr><th>${t('th.doctor')}</th><th>${t('money.th.sessions')}</th><th>${t('money.th.revenue')}</th><th>${t('money.th.commission')}</th></tr></thead>
-          <tbody>${[...byDoc].sort((a, b) => b[1].price - a[1].price).map(([id, x]) => `<tr><td class="c-main"><b dir="auto">${esc(name(id))}</b></td>
-            <td data-l="${esc(t('money.th.sessions'))}">${fmtNum(x.n)}</td><td data-l="${esc(t('money.th.revenue'))}">${egp(x.price)}</td><td data-l="${esc(t('money.th.commission'))}">${egp(x.com)}</td></tr>`).join('')}</tbody></table></div></div>`
-          : `<div class="card empty">${t('money.none')}</div>`}`;
+      const draw = () => {
+        if (!el.isConnected || owner !== state.user || state.moneyMonth !== ym) return;
+        const noPrice = cur.filter(s => s.price == null).length;
+        const byDoc = new Map();
+        cur.forEach(s => { const x = byDoc.get(s.doctor_id) || { n: 0, price: 0, com: 0 }; x.n++; x.price += Number(s.price) || 0; x.com += Number(s.commission) || 0; byDoc.set(s.doctor_id, x); });
+        el.innerHTML = `<div class="stats">
+            ${kpi(fmtNum(cur.length), t('money.k.sessions'), delta(cur.length, old.length))}
+            ${kpi(egp(sum(cur, 'price')), t(noPrice ? 'review.partial' : 'money.k.revenue'), noPrice || old.some(s => s.price == null) ? t('review.priced', {n: cur.length-noPrice,total:cur.length}) : delta(sum(cur, 'price'), sum(old, 'price')))}
+            ${kpi(egp(sum(cur, 'commission')), t('money.k.commission'), delta(sum(cur, 'commission'), sum(old, 'commission')))}
+            ${kpi(fmtNum(noPrice), t('money.k.noPrice'), noPrice ? `<button class="link" type="button" data-prices>${t('money.fixPrices')}</button>` : '')}</div>
+          ${byDoc.size ? `<div class="card"><div class="table-wrap cards"><table><thead><tr><th>${t('th.doctor')}</th><th>${t('money.th.sessions')}</th><th>${t('money.th.revenue')}</th><th>${t('money.th.commission')}</th></tr></thead>
+            <tbody>${[...byDoc].sort((a, b) => b[1].price - a[1].price).map(([id, x]) => `<tr><td class="c-main"><b dir="auto">${esc(name(id))}</b></td>
+              <td data-l="${esc(t('money.th.sessions'))}">${fmtNum(x.n)}</td><td data-l="${esc(t('money.th.revenue'))}">${egp(x.price)}</td><td data-l="${esc(t('money.th.commission'))}">${egp(x.com)}</td></tr>`).join('')}</tbody></table></div></div>`
+            : `<div class="card empty">${t('money.none')}</div>`}`;
+        const button = el.querySelector('[data-prices]');
+        if (button) button.onclick = () => priceReview(cur, ym, draw);
+      };
+      draw();
     } catch (x) { el.innerHTML = `<p class="error">${esc(x.message)}</p>`; }
   })();
 

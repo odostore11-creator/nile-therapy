@@ -9,6 +9,15 @@ window.addEventListener('hashchange', () => { window.scrollTo(0, 0); render(); }
 // Offline support (sw.js): only on the real site, not on localhost, so local testing always sees fresh files.
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 
+window.addEventListener('popstate', () => {
+  const stack = [...document.querySelectorAll('.modal-bg')];
+  const root = stack.find(el => el.navigationId);
+  if (!root || history.state?.ntDialog) return;
+  const top = stack.at(-1);
+  if (top !== root || top.firstElementChild.guardClose) history.pushState({ntDialog:root.navigationId}, '');
+  top.requestClose();
+});
+
 async function boot() {
   try { state.user = await loadMe(); } catch { state.user = null; }
   sb.auth.onAuthStateChange(event => {
@@ -47,6 +56,31 @@ function render() {
   if (page === 'chat') return shell('chat', chatPage);
   if (page === 'messages') return shell('messages', el => messagesPage(el, arg));
   return shell('overview', overviewPage);
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !document.querySelector('.modal-bg')) {
+    const menu = document.querySelector('.side.open #menu');
+    if (menu) { menu.click(); menu.focus(); }
+  }
+});
+function wireRoleTabs() {
+  const tabs = document.querySelector('.p-tabs');
+  const active = tabs.querySelector('.on');
+  const theme = document.createElement('button');
+  theme.className = 'btn ghost sm role-theme';
+  theme.type = 'button';
+  theme.setAttribute('aria-label', t('ux.account'));
+  theme.title = t('ux.account');
+  theme.textContent = '◐';
+  document.querySelector('.tech-bar .row').prepend(theme);
+  theme.onclick = () => modal(dailyTitle('ux.account') + themeRowHtml(), wireThemeRow);
+  const reveal = () => {
+    if (!tabs.isConnected || !active) return;
+    tabs.scrollLeft += active.getBoundingClientRect().left + active.offsetWidth/2 - tabs.getBoundingClientRect().left - tabs.clientWidth/2;
+  };
+  requestAnimationFrame(reveal);
+  document.fonts.ready.then(reveal);
 }
 
 // ---------- login ----------
@@ -102,11 +136,11 @@ function shell(active, renderPage) {
   // always open; other groups remember open/closed on this device). Doctors keep a short flat list.
   const I = (k, label, ic) => [k, label, ic];
   const groups = u.role === 'admin'
-    ? [{ items: [I('overview', t('nav.overview'), icons.overview), I('inbox', t('nav.inbox'), icons.inbox), I('messages', t('nav.messages'), icons.messages)] },
-       { key: 'work', label: t('navg.work'), icon: icons.sessions, items: [I('sessions', t('nav.sessions'), icons.sessions), I('schedule', t('nav.schedule'), icons.schedule), I('calendar', t('nav.calendar'), icons.calendar)] },
-       { key: 'team', label: t('navg.team'), icon: icons.doctors, items: [I('doctors', t('nav.doctors'), icons.doctors), I('activity', t('nav.activity'), icons.activity), I('patients', t('nav.patients'), icons.patients), I('referrals', t('nav.referrals'), icons.inbox), I('partners', t('nav.partners'), icons.partners), I('coverage', t('nav.coverage'), icons.map)] },
+    ? [{ items: [I('overview', t('nav.overview'), icons.overview), I('inbox', t('nav.inbox'), icons.inbox), I('patients', t('nav.patients'), icons.patients), I('sessions', t('nav.sessions'), icons.sessions), I('messages', t('nav.messages'), icons.messages)] },
+       { key: 'work', label: t('navg.work'), icon: icons.sessions, items: [I('schedule', t('ux.team'), icons.schedule), I('calendar', t('nav.calendar'), icons.calendar)] },
+       { key: 'team', label: t('navg.team'), icon: icons.doctors, items: [I('doctors', t('nav.doctors'), icons.doctors), I('activity', t('nav.activity'), icons.activity), I('referrals', t('nav.referrals'), icons.inbox), I('partners', t('nav.partners'), icons.partners), I('coverage', t('nav.coverage'), icons.map)] },
        { key: 'records', label: t('navg.records'), icon: icons.report, items: [I('report', t('nav.report'), icons.report), I('money', t('nav.money'), icons.money), I('history', t('nav.history'), icons.history)] },
-       { items: [I('chat', t('nav.chat'), icons.chat)] }]
+       { key: 'tools', label: t('ux.tools'), icon: icons.chat, items: [I('chat', t('nav.chat'), icons.chat)] }]
     : [{ items: [I('log', t('nav.today'), icons.today), I('schedule', t('nav.mySchedule'), icons.schedule), I('requests', t('nav.openPatients'), icons.map), I('messages', t('nav.messages'), icons.messages)] }];
   const nav = groups.flatMap(g => g.items);
   const navLink = ([k, label, ic]) => `<a class="nav ${active === k ? 'on' : ''}" href="#/${k}" ${active === k ? 'aria-current="page"' : ''}>${ic}<span>${label}</span></a>`;
@@ -133,13 +167,18 @@ function shell(active, renderPage) {
       </details>
       </div>
     </aside>
-    <main class="main"><div id="alerts"></div><div id="tip"></div><div id="main"></div></main>
+    <main class="main">${dailyToolbar()}<div id="alerts"></div><div id="tip"></div><div id="main"></div></main>
     ${tabbarHtml(u, nav, active)}
   </div>`;
   const side = $app.querySelector('.side'), menuBtn = document.getElementById('menu');
   $app.querySelectorAll('.nav-group').forEach(g => g.addEventListener('toggle', () => { try { localStorage.setItem('nt_navg_' + g.dataset.g, g.open ? '1' : '0'); } catch { /* fine */ } }));
-  menuBtn.onclick = () => { const open = side.classList.toggle('open'); menuBtn.setAttribute('aria-expanded', open); menuBtn.innerHTML = icon(open ? 'x' : 'menu'); };
+  menuBtn.onclick = () => { const open = side.classList.toggle('open'); menuBtn.setAttribute('aria-expanded', open); menuBtn.innerHTML = icon(open ? 'x' : 'menu'); document.getElementById('tab-more')?.setAttribute('aria-expanded',open); };
   document.getElementById('tab-more')?.addEventListener('click', () => { menuBtn.click(); if (side.classList.contains('open')) scrollTo({ top: 0 }); });
+  const closeMenu = () => {
+    if (side.classList.contains('open')) menuBtn.click();
+  };
+  side.querySelectorAll('.nav[href]').forEach(a => a.addEventListener('click', closeMenu));
+  wireDailyTools(nav);
   showInstallTip(active);
   wireBell(); startMessages();
   document.getElementById('tech-note')?.addEventListener('click', techNotesModal);
@@ -173,8 +212,8 @@ const FOUNDER_TABS = ['overview', 'inbox', 'schedule', 'messages'];
 function tabbarHtml(u, nav, active) {
   if (u.role !== 'doctor' && u.role !== 'admin') return '';
   const tab = ([k, label, ic]) => `<a class="tab ${active === k ? 'on' : ''}" href="#/${k}" ${active === k ? 'aria-current="page"' : ''}>${ic}<span>${label}</span></a>`;
-  const items = u.role === 'doctor' ? nav : FOUNDER_TABS.map(k => nav.find(n => n[0] === k)).filter(Boolean);
-  const more = u.role === 'admin' ? `<button type="button" class="tab ${FOUNDER_TABS.includes(active) ? '' : 'on'}" id="tab-more" aria-controls="sidemenu">${icon('more')}<span>${t('nav.more')}</span></button>` : '';
+  const items = u.role === 'doctor' ? nav : FOUNDER_TABS.map(k => k === 'schedule' ? [k,t('nav.schedule'),icons.schedule] : nav.find(n => n[0] === k)).filter(Boolean);
+  const more = u.role === 'admin' ? `<button type="button" class="tab ${FOUNDER_TABS.includes(active) ? '' : 'on'}" id="tab-more" aria-expanded="false" aria-controls="sidemenu">${icon('more')}<span>${t('nav.more')}</span></button>` : '';
   return `<nav class="tabbar" aria-label="${esc(t('nav.menu'))}">${items.map(tab).join('')}${more}</nav>`;
 }
 

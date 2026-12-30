@@ -7,9 +7,9 @@
 // Each role listens only to the tables its pages show (every subscription costs the database an access check per change).
 // The change history is not live (it is large and only read on the History page).
 const LIVE_TABLES_BY_ROLE = {
-  admin: ['sessions', 'appointments', 'patients', 'patient_requests', 'doctor_areas', 'founder_events', 'session_fees', 'tech_notes', 'profiles',
+  admin: ['doctor_schedules', 'patient_care', 'sessions', 'appointments', 'patients', 'patient_requests', 'doctor_areas', 'founder_events', 'session_fees', 'tech_notes', 'profiles',
     'referrals', 'partner_profiles', 'fee_defaults', 'tech_commission', 'tech_payouts', 'email_settings'],
-  doctor: ['sessions', 'appointments', 'patients', 'patient_requests', 'doctor_areas', 'profiles'],
+  doctor: ['doctor_schedules', 'patient_care', 'sessions', 'appointments', 'patients', 'patient_requests', 'doctor_areas', 'profiles'],
   partner: ['referrals', 'partner_profiles', 'profiles'],
   tech: ['tech_notes', 'profiles', 'partner_profiles', 'client_errors', 'email_settings', 'email_log', 'tech_commission', 'tech_payouts'],
 };

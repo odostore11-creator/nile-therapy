@@ -289,7 +289,7 @@ function onSubmit(form, handler) {
 // a dead battery or a lost connection never loses a session.
 const draftKey = key => `nt_draft_${state.user?.id || 'x'}_${key}`;
 const draftTimers = new Map();
-function wireDraft(form, key, { skip = [] } = {}) {
+function wireDraft(form, key, { skip = [], extra } = {}) {
   let saved = null;
   const storageKey = draftKey(key);
   try { saved = JSON.parse(localStorage.getItem(storageKey) || 'null'); } catch { /* storage blocked */ }
@@ -299,6 +299,7 @@ function wireDraft(form, key, { skip = [] } = {}) {
       if (el && !skip.includes(k) && v !== '' && el.type !== 'file') el.value = v;
     }
     form.querySelectorAll('[data-type]').forEach(b => { const on = b.dataset.type === form.elements.session_type?.value; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    extra?.restore(saved.extra);
     form.dispatchEvent(new Event('draft-restored'));
     const note = document.createElement('p');
     note.className = 'draft-note';
@@ -312,7 +313,7 @@ function wireDraft(form, key, { skip = [] } = {}) {
     for (const k of skip) delete data[k];
     draftTimers.set(storageKey, setTimeout(() => {
       draftTimers.delete(storageKey);
-      try { localStorage.setItem(storageKey, JSON.stringify({ at: Date.now(), data })); } catch { /* full/blocked */ }
+      try { localStorage.setItem(storageKey, JSON.stringify({ at: Date.now(), data, extra: extra?.read() })); } catch { /* full/blocked */ }
     }, 300));
   };
   form.addEventListener('input', save);
@@ -357,7 +358,7 @@ async function flushOutbox() {
   if (flushing.has(key) || !state.user || !navigator.onLine) return;
   const list = readOutbox(key);
   if (!list.length) return;
-  flushing.add(key);
+  flushing.add(key); drawOutbox();
   let sent = 0;
   try {
     for (const item of list) {
@@ -380,10 +381,11 @@ async function flushOutbox() {
       if (!problem) sent++;
     }
   } catch (e) { if (outboxKey() === key) toast(e.message); }
-  finally { flushing.delete(key); }
+  finally { flushing.delete(key); if (key === outboxKey()) drawOutbox(); }
   if (sent && outboxKey() === key) { toast(t('outbox.sent', { n: sent })); window.dispatchEvent(new Event('outbox-sent')); }
 }
 function drawOutbox() {
+  if (typeof drawSyncStatus === 'function') drawSyncStatus();
   const slot = document.getElementById('outbox'); if (!slot) return;
   const list = readOutbox();
   if (!list.length) { slot.innerHTML = ''; return; }
@@ -496,6 +498,9 @@ const icons = {
 // ---------- icons ----------
 // One drawn icon set (stroke icons, 1em, colour follows the text) instead of emoji, which render differently on every phone.
 const ICONS = {
+  find: '<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>',
+  plus: '<path d="M12 4v16M4 12h16"/>',
+  bookmark: '<path d="M5 4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17l-7-5-7 5z"/>',
   pin: '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
   warn: '<path d="M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
   steth: '<path d="M6 3H5v5a5 5 0 0 0 10 0V3h-1"/><path d="M10 13v1a5 5 0 0 0 10 0v-2"/><circle cx="20" cy="10" r="2"/>',
@@ -623,7 +628,7 @@ function modal(html, onMount, { onClose } = {}) {
   bg.innerHTML = `<div class="modal" role="dialog" aria-modal="true">${html}</div>`;
   const onKey = e => {
     if ([...document.querySelectorAll('.modal-bg')].pop() !== bg) return; // only the top dialog reacts
-    if (e.key === 'Escape') { e.preventDefault(); close(); }
+    if (e.key === 'Escape') { e.preventDefault(); requestClose(); }
     if (e.key === 'Tab') {
       const items = [...bg.querySelectorAll('button, [href], input, select, textarea')].filter(el => !el.disabled && el.offsetParent);
       if (!items.length) return;
@@ -635,14 +640,26 @@ function modal(html, onMount, { onClose } = {}) {
   function close() {
     if (!bg.isConnected) return;
     bg.remove(); document.removeEventListener('keydown', onKey);
+    if (bg.navigationId && history.state?.ntDialog === bg.navigationId) history.back();
     if (before?.isConnected) before.focus();
     onClose?.();
   }
-  bg.addEventListener('click', e => { if (e.target === bg || e.target.closest('[data-close]')) close(); });
+  const dialog = bg.firstElementChild;
+  function requestClose() {
+    if (dialog.guardClose) dialog.guardClose(close);
+    else close();
+  }
+  bg.requestClose = requestClose;
+  bg.addEventListener('click', e => { if (e.target === bg || e.target.closest('[data-close]')) requestClose(); });
   document.addEventListener('keydown', onKey);
   document.body.appendChild(bg);
   bg.querySelector('input, textarea, select, button')?.focus();
-  onMount?.(bg.querySelector('.modal'), close);
+  onMount?.(dialog, close);
+  // A single same-URL history entry shields the underlying list. No patient data in history.
+  if (dialog.matches('.care-profile,.work-modal') && !history.state?.ntDialog) {
+    bg.navigationId = newRef();
+    history.pushState({ntDialog:bg.navigationId}, '');
+  }
 }
 
 // "Are you sure?" with a red confirm button, for anything that matters if pressed by accident.

@@ -82,7 +82,7 @@ async function doctorProfile(main, id) {
     const { doctor: d, sessions, patients } = await getDoctor(id, allHistory ? null : addDays(today(), -180));
     main.innerHTML = `
       <div class="head"><div><a href="#/doctors" class="small">${t('profile.back')}</a><h1 dir="auto" style="margin-top:6px">${esc(d.full_name)}</h1></div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="remind">${icon('bell')} ${t('remind.profileBtn')}</button><button class="btn ghost" id="remind-wa">${t('remind.whatsapp')}</button><button class="btn ghost" id="reset">${t('profile.reset')}</button><button class="btn" id="edit">${t('profile.edit')}</button></div></div>
+        <div class="doctor-actions"><button class="btn ghost" id="remind">${icon('bell')} ${t('remind.profileBtn')}</button><button class="btn ghost" id="remind-wa">${t('remind.whatsapp')}</button><button class="btn ghost" id="reset">${t('profile.reset')}</button><button class="btn" id="edit">${t('profile.edit')}</button></div></div>
       <div class="profile">
         <aside class="card">
           ${avatarHtml(d, 'lg')}

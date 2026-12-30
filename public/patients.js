@@ -7,20 +7,22 @@
 async function patientsPage(main) {
   main.innerHTML = `
     <div class="head"><div><h1>${t('pat.title')}</h1><p class="muted">${t('pat.sub')}</p></div></div>
+    <div data-care-queue></div>
     <div class="toolbar"><div class="field grow"><label for="pq">${t('pat.search')}</label><input id="pq" type="search" dir="auto" placeholder="${esc(t('pat.search.ph'))}"></div></div>
     <div id="plist">${skeleton('table')}</div>`;
   const $ = id => main.querySelector('#' + id);
+  careQueue(main.querySelector('[data-care-queue]'));
   let patients = [], stats = new Map(), names = new Map();
   const draw = () => {
-    const q = nameKey($('pq').value);
+    const q = dailyKey($('pq').value);
     const rows = patients
-      .filter(p => !q || nameKey(p.full_name).includes(q) || nameKey(p.condition).includes(q) || String(p.phone || '').replace(/\s/g, '').includes(q.replace(/\s/g, '')))
+      .filter(p => !q || dailyMatch(q, p.full_name, p.condition, p.phone))
       .map(p => ({ p, st: stats.get(p.id) || { sessions: 0, last_session: null, doctor_ids: [] } }))
       .sort((a, b) => (b.st.last_session || '').localeCompare(a.st.last_session || '') || a.p.full_name.localeCompare(b.p.full_name));
     $('plist').innerHTML = rows.length ? `<div class="card" style="padding:6px"><div class="table-wrap cards"><table>
       <thead><tr><th>${t('th.patient')}</th><th>${t('patient.condition')}</th><th>${t('patient.phone')}</th><th>${t('pat.sessions')}</th><th>${t('profile.last')}</th><th>${t('pat.doctors')}</th><th></th></tr></thead>
       <tbody>${rows.slice(0, 300).map(({ p, st }) => `<tr>
-        <td class="c-patient" dir="auto"><strong>${esc(p.full_name)}</strong></td>
+        <td class="c-patient" dir="auto"><button type="button" class="link patient-open" data-patient="${p.id}"><strong>${esc(p.full_name)}</strong></button></td>
         <td class="c-notes small" dir="auto">${esc(p.condition || '—')}</td>
         <td class="c-phone">${p.phone ? `<a href="tel:${esc(p.phone)}" dir="ltr">${esc(p.phone)}</a>` : '<span class="muted">—</span>'}</td>
         <td class="c-min" data-unit="${esc(t('pat.sessions'))}">${st.sessions}</td>
@@ -29,6 +31,7 @@ async function patientsPage(main) {
         <td class="c-edit"><button type="button" class="btn ghost sm" data-p="${p.id}">${t('common.edit')}</button></td></tr>`).join('')}</tbody></table></div>
       ${rows.length > 300 ? `<p class="muted small" style="padding:8px">${t('pat.more', { n: rows.length - 300 })}</p>` : ''}</div>`
       : `<div class="card">${emptyHtml(q ? 'search' : 'list', t(q ? 'sessions.noMatch' : 'pat.none'))}</div>`;
+    main.querySelectorAll('[data-patient]').forEach(b => b.onclick = () => patientProfile(Number(b.dataset.patient)));
     main.querySelectorAll('[data-p]').forEach(b => b.onclick = () => patientModal(patients.find(p => p.id == b.dataset.p), stats.get(+b.dataset.p), patients, load));
   };
   const load = async () => {
@@ -58,7 +61,7 @@ function patientModal(p, st, all, onDone) {
           <button type="button" class="btn ghost" data-domerge>${t('pat.merge')}</button></div>
       </details>
       <div class="error" role="alert"></div>
-      <div class="actions">${st?.sessions ? '' : `<button type="button" class="btn danger" data-del>${t('common.delete')}</button>`}<span style="flex:1"></span>
+      <div class="actions">${st?.sessions || st?.protected ? '' : `<button type="button" class="btn danger" data-del>${t('common.delete')}</button>`}<span style="flex:1"></span>
         <button type="button" class="btn ghost" data-close>${t('common.cancel')}</button><button class="btn">${t('common.save')}</button></div>
     </form>`, (m, close) => {
     const form = m.querySelector('form'), err = m.querySelector('.error');
@@ -72,13 +75,13 @@ function patientModal(p, st, all, onDone) {
       const dst = others.find(x => x.id == m.querySelector('[data-merge]').value);
       if (!dst) { err.textContent = t('pat.pickMerge'); return; }
       if (!await confirmAction({ title: t('pat.mergeConfirm', { a: p.full_name, b: dst.full_name }), message: t('pat.mergeMsg'), confirm: t('pat.merge') })) return;
-      try { check(await sb.rpc('merge_patients', { src: p.id, dst: dst.id })); patientCache.stale = true; close(); toast(t('pat.merged')); onDone(); }
+      try { const result = await sb.rpc('merge_patients', { src: p.id, dst: dst.id }); if (result.error?.code === '23505') throw Error(t('care.mergeConflict')); check(result); patientCache.stale = true; close(); toast(t('pat.merged')); onDone(); }
       catch (e) { err.textContent = e.message; }
     };
     const del = m.querySelector('[data-del]');
     if (del) del.onclick = async () => {
       if (!await confirmAction({ title: t('pat.deleteQ', { name: p.full_name }), message: t('pat.deleteMsg'), confirm: t('common.delete') })) return;
-      try { const rows = check(await sb.from('patients').delete().eq('id', p.id).select('id')); if (!rows.length) throw new Error(t('err.notAllowed')); patientCache.stale = true; close(); toast(t('pat.deleted')); onDone(); }
+      try { const result = await sb.from('patients').delete().eq('id', p.id).select('id'); if (result.error?.code === '23503') throw Error(t('care.protected')); const rows = check(result); if (!rows.length) throw new Error(t('err.notAllowed')); patientCache.stale = true; close(); toast(t('pat.deleted')); onDone(); }
       catch (e) { err.textContent = e.message; }
     };
   });

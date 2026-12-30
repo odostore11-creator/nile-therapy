@@ -71,6 +71,12 @@ html[data-theme="dark"] .closing-card, html[data-theme="dark"] .quiet-card { bor
 html[data-theme="dark"] .attention-card { border-color: #5a2f2a; background: linear-gradient(135deg, #34201d, var(--surface)); }
 html[data-theme="dark"] .load-note.warn { background: #3a2d16; color: #f6dcb0; border-color: #6b5025; }
 html[data-theme="dark"] .outbox-bar { background: #33290f; border-color: #6b5a22; }
+html[data-theme="dark"] .msg-main {
+  background:
+    radial-gradient(circle at 12% 18%, rgba(79,199,182,.045) 0 120px, transparent 121px),
+    radial-gradient(circle at 88% 82%, rgba(79,199,182,.035) 0 160px, transparent 161px),
+    var(--bg);
+}
 html[data-theme="dark"] .msg-side { background: linear-gradient(180deg, #14292e, var(--surface) 140px); }
 html[data-theme="dark"] .msg-head, html[data-theme="dark"] .msg-compose { background: rgba(18, 38, 43, .94); }
 html[data-theme="dark"] .msg-day span { background: rgba(24, 48, 54, .95); }

@@ -82,44 +82,28 @@ async function completeAppointment(a, b) {
 }
 
 // ---------- modals ----------
-function bookVisitModal(onDone, { doctors, appt } = {}) {
+function bookVisitModal(onDone, { doctors, appt, patient } = {}) {
+  const draft = patient ? 'book-patient-' + patient.id : 'book';
   const founder = state.user.role === 'admin';
   const values = appt ? { ...appt, session_date: appt.appt_date, session_time: appt.appt_time } : { session_date: today(), duration_min: 45 };
+  if (patient && !appt) Object.assign(values, { patient_id: patient.id, patient_name: patient.full_name });
   modal(`<h2>${t(appt ? 'sched.editTitle' : 'sched.bookTitle')}</h2><form>${sessionFormHtml(values, { doctors: founder ? doctors : null, future: true })}
       <div class="error" role="alert"></div>
       <div class="actions"><button type="button" class="btn ghost" data-close>${t('common.cancel')}</button><button class="btn">${t(appt ? 'common.save' : 'sched.bookBtn')}</button></div></form>`, (m, close) => {
-    const form = m.querySelector('form'); wireTypePick(form);
-    if (!appt) wireDraft(form, 'book');
+    const form = m.querySelector('form');
+    // A booking started from a profile must keep that exact patient, including after draft restore.
+    if (patient) {
+      form.elements.patient_name.readOnly = true;
+      form.elements.patient_name.removeAttribute('role');
+      form.querySelector('.patient-more').hidden = true;
+    }
+    wireTypePick(form);
+    const book = wireVisitPlanning(form, appt);
+    if (!appt) wireDraft(form, draft, { extra: book.draft, skip: patient ? ['patient_name', 'patient_id', 'patient_phone', 'patient_condition'] : [] });
     if (founder) loadZones().then(z => form.querySelector('.error').insertAdjacentHTML('beforebegin', zoneFieldHtml(z, appt?.zone_code)));
-    // How busy is this doctor that day? (5-a-day rule, and a clash with another visit's time.)
-    const note = document.createElement('div'); note.className = 'load-note'; note.setAttribute('aria-live', 'polite');
-    form.querySelector('.grid3').after(note);
-    let seq = 0;
-    const mins = v => { const [h, mm] = String(v).split(':').map(Number); return h * 60 + (mm || 0); };
-    const checkLoad = async () => {
-      const doc = founder ? form.elements.doctor_id?.value : (appt?.doctor_id || state.user.id), day = form.elements.session_date.value, time = form.elements.session_time.value;
-      if (!doc || !day) { note.innerHTML = ''; note.className = 'load-note'; return; }
-      const my = ++seq;
-      let ap, ss;
-      try { [ap, ss] = await Promise.all([listAppointments({ from: day, to: day, doctorId: doc, statuses: ['planned', 'done'] }), listSessions({ from: day, to: day, doctorId: doc })]); }
-      catch { return; }
-      if (my !== seq) return;
-      const others = ap.filter(a => a.id !== appt?.id);
-      const linked = new Set(ap.map(a => a.session_id).filter(Boolean));
-      const n = others.length + ss.filter(x => !linked.has(x.id)).length;
-      const clash = time && others.find(a => a.status === 'planned' && a.appt_time && Math.abs(mins(a.appt_time) - mins(time)) < (a.duration_min || 45));
-      const full = n >= DAILY_LIMIT;
-      note.className = 'load-note' + (full || clash ? ' warn' : n ? '' : ' free');
-      note.innerHTML = `<b>${t('book.load', { n, limit: DAILY_LIMIT })}</b>${full ? ` · ${t('book.full')}` : ''}
-        ${clash ? `<br>${icon('warn')} ${t('book.clash', { time: esc(clash.appt_time), name: esc(clash.patient_name) })}` : ''}
-        ${others.length ? `<div class="small">${others.map(a => `${esc(a.appt_time || '—')} <bdi>${esc(a.patient_name)}</bdi>`).join(' · ')}</div>` : ''}`;
-    };
-    ['doctor_id', 'session_date', 'session_time'].forEach(k => form.elements[k]?.addEventListener('change', checkLoad));
-    checkLoad();
     onSubmit(form, async () => {
-      const b = formData(form);
-      await saveAppointment(appt?.id, b, founder ? b.doctor_id : (appt ? null : state.user.id));
-      if (!appt) clearDraft('book');
+      if (!await book(formData(form)) || !m.isConnected) return;
+      if (!appt) clearDraft(draft);
       close(); toast(t(appt ? 'sched.saved' : 'sched.booked')); onDone();
     });
   });
@@ -131,7 +115,8 @@ function bookVisitModal(onDone, { doctors, appt } = {}) {
 function markDoneModal(a, onDone) {
   const owner = state.user.id;
   if (completionQueued(a.id)) return toast(t('today.waiting'));
-  const values = { ...a, session_date: a.appt_date > today() ? today() : a.appt_date, session_time: a.appt_time };
+  if (futureVisit(a)) return toast(t('ux.future'));
+  const values = { ...a, session_date: a.appt_date, session_time: a.appt_time };
   const needLink = state.user.role === 'doctor' && a.session_type !== 'Online' && !/^https:\/\//i.test(a.location_url || '');
   const openMore = needLink || !String(a.location || '').trim();
   const when = fmtDay(values.session_date, { weekday: 'long', day: 'numeric', month: 'long' }) + (values.session_time ? ` · <bdi dir="ltr">${esc(values.session_time)}</bdi>` : '');
@@ -171,7 +156,10 @@ function visitModal(a, onDone, doctors) {
   const waiting = completionQueued(a.id);
   const open = a.status === 'planned' && !waiting;
   modal(`<h2 dir="auto">${esc(a.patient_name)}</h2>
-    <p>${waiting ? t('today.waiting') : statusBadge(a.status)}</p>
+    <p>${waiting ? t('today.waiting') : stageLabel(a) !== t('sched.status.'+a.status) ? '' : statusBadge(a.status)}</p>
+    ${visitTags(a)}
+    ${open ? '<div data-progress></div>' : ''}
+    ${open && futureVisit(a) ? '<p class="muted small">'+t('ux.future')+'</p>' : ''}
     <dl class="kv">
       ${founder ? `<dt>${t('form.doctor')}</dt><dd dir="auto">${esc(a.doctor_name)}</dd>` : ''}
       <dt>${t('form.date')}</dt><dd>${fmtDay(a.appt_date, { weekday: 'long', day: 'numeric', month: 'long' })}</dd>
@@ -189,10 +177,11 @@ function visitModal(a, onDone, doctors) {
       ${open ? `<button type="button" class="btn ghost" data-cancel>${t('sched.cancelVisit')}</button>` : ''}
       ${a.status === 'cancelled' ? `<button type="button" class="btn ghost" data-reopen>${t('sched.reopen')}</button>` : ''}
       <span style="flex:1"></span>
-      ${open ? `<button type="button" class="btn ghost" data-edit>${t('common.edit')}</button><button type="button" class="btn" data-done>${t('sched.markDone')}</button>`
+      ${open ? `<button type="button" class="btn ghost" data-edit>${t('common.edit')}</button>${futureVisit(a) ? '' : '<button type="button" class="btn" data-done>'+t('sched.markDone')+'</button>'}`
              : `<button type="button" class="btn" data-close>${t('common.done')}</button>`}
     </div>`, (m, close) => {
     const err = m.querySelector('.error');
+    wireVisitStage(m, a, close, onDone);
     if (a.patient_id) listPatients().then(list => {
       const p = list.find(x => x.id === a.patient_id); if (!p) return;
       if (p.condition) { m.querySelectorAll('[data-pc]').forEach(x => x.hidden = false); m.querySelector('dd[data-pc]').textContent = p.condition; }
@@ -223,9 +212,10 @@ function loggedCard(s, showDoctor) {
     ${showDoctor ? `<span class="small muted" dir="auto">${esc(s.doctor_name)}</span>` : ''}
   </button>`;
 }
-function apptCard(a, showDoctor) {
-  return `<button type="button" class="appt ${a.status}" data-appt="${a.id}" aria-label="${esc(`${a.appt_time || ''} ${a.patient_name}${a.status !== 'planned' ? ' · ' + t('sched.status.' + a.status) : ''}`)}">
+function apptCard(a, showDoctor, issue) {
+  return `<button type="button" class="appt ${a.status}" data-appt="${a.id}" aria-label="${esc(`${a.appt_time || ''} ${a.patient_name}${' · ' + stageLabel(a) + (issue ? ' · ' + t('plan.' + issue) : '')}`)}">
     ${apptTop(a.appt_time, a.session_type, a.status)}
+    ${visitTags(a)}${issue ? '<span class="visit-issue">' + icon('warn') + ' ' + t('plan.'+issue) + '</span>' : ''}
     <strong dir="auto">${esc(a.patient_name)}</strong>
     ${showDoctor ? `<span class="small muted" dir="auto">${esc(a.doctor_name)}</span>` : ''}
   </button>`;
@@ -260,10 +250,14 @@ async function schedulePage(main) {
         <button type="button" id="next" aria-label="${esc(t('sched.next'))}">${LANG === 'ar' ? '‹' : '›'}</button>
       </div>
       <strong id="range" class="sched-range"></strong>
-      <span style="flex:1"></span>
+    </div>
+    <details class="compact-tools" ${innerWidth > 760 ? 'open' : ''}><summary>${t('ux.filters')} <span id="sched-summary"></span></summary>
+    <div class="toolbar filter-body">
       ${founder ? `<div class="field"><label for="sdoc">${t('form.doctor')}</label><select id="sdoc"><option value="">${t('sessions.allDoctors')}</option>${doctors.filter(d => d.active).map(d => `<option value="${d.id}" ${state.schedDoctor === d.id ? 'selected' : ''}>${esc(whoLabel(d))}</option>`).join('')}</select></div>` : ''}
       <label class="check"><input type="checkbox" id="showcx" ${state.schedShowCancelled ? 'checked' : ''}> ${t('sched.showCancelled')}</label>
     </div>
+    </details>
+    <div id="work-tools"></div>
     <div id="weeknote"></div>
     <div id="week" class="week ${state.schedShowPast ? '' : 'hide-past'}">${skeleton('cards', 3)}</div>`;
   const $ = id => main.querySelector('#' + id);
@@ -272,17 +266,23 @@ async function schedulePage(main) {
     const mine = ++loadNo;
     $('week').innerHTML = skeleton('cards', 3);
     $('weeknote').innerHTML = '';
+    $('work-tools').replaceChildren();
+    $('sched-summary').textContent = [founder && state.schedDoctor && $('sdoc').selectedOptions[0]?.textContent,
+      state.schedShowCancelled && t('sched.showCancelled')].filter(Boolean).join(' · ');
+    let rules;
     const from = state.schedWeek, to = addDays(from, 6), who = founder ? state.schedDoctor : state.user.id;
     $('range').textContent = `${fmtDay(from, { day: 'numeric', month: 'short' })} – ${fmtDay(to, { day: 'numeric', month: 'short', year: 'numeric' })}`;
     try {
       const results = await Promise.all([
         listAppointments({ from, to, doctorId: who, statuses: state.schedShowCancelled ? null : ['planned', 'done'] }),
-        listSessions({ from, to, doctorId: who }),
+        listSessions({ from, to, doctorId: who }), planUsers().catch(() => null),
       ]);
       if (mine !== loadNo) return;
-      [list, logged] = results;
+      if (!main.isConnected) return;
+      [list, logged, rules] = results;
     } catch (err) { if (mine !== loadNo) return; $('week').innerHTML = `<div class="card empty">${esc(err.message)}</div>`; return; }
     // Logged sessions show too, except the ones already shown as a "done" visit.
+    const warnings = planningBar($('work-tools'), doctors, founder, from, list, logged, rules, load);
     const fromVisits = new Set(list.map(a => a.session_id).filter(Boolean));
     logged = logged.filter(s => !fromVisits.has(s.id));
     const td = today();
@@ -296,7 +296,7 @@ async function schedulePage(main) {
     $('week').classList.toggle('hide-past', !state.schedShowPast && pastDays < 7);
     $('week').innerHTML = Array.from({ length: 7 }, (_, i) => {
       const day = addDays(from, i);
-      const items = [...list.filter(a => a.appt_date === day).map(a => ({ time: a.appt_time, html: apptCard(a, founder) })),
+      const items = [...list.filter(a => a.appt_date === day).map(a => ({ time: a.appt_time, html: apptCard(a, founder, warnings.get(a.id)) })),
         ...logged.filter(s => s.session_date === day).map(s => ({ time: s.session_time, html: loggedCard(s, founder) }))]
         .sort((x, y) => (x.time || '').localeCompare(y.time || ''));
       return `<section class="day ${day === td ? 'today' : ''} ${day < td ? 'past' : ''}" aria-label="${esc(fmtDay(day, { weekday: 'long', day: 'numeric', month: 'long' }))}">
@@ -312,6 +312,7 @@ async function schedulePage(main) {
   $('thisweek').onclick = () => { state.schedWeek = weekStart(today()); load(); };
   if (founder) $('sdoc').onchange = e => { state.schedDoctor = e.target.value || null; load(); };
   $('showcx').onchange = e => { state.schedShowCancelled = e.target.checked; load(); };
+  if (founder) wireScheduleViews(main, load);
   if (founder) $('book').onclick = () => bookVisitModal(load, { doctors });
   load();
 }

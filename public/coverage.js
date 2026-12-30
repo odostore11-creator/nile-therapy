@@ -418,7 +418,7 @@ async function requestResultModal(res) {
   const doctors = await listDoctors().catch(() => []);
   const name = doctors.find(d => d.id === res.doctor_id)?.full_name || '';
   const key = res.status === 'assigned' ? (Number(res.nearest_km) > 0 ? 'req.res.assignedNear' : 'req.res.assigned')
-    : res.reason === 'nearest_full' ? 'req.res.full' : res.reason === 'out_of_area' ? 'req.res.outOfArea' : 'req.res.noArea';
+    : res.reason === 'schedule_conflict' ? 'plan.unavailable' : res.reason === 'nearest_full' ? 'req.res.full' : res.reason === 'out_of_area' ? 'req.res.outOfArea' : 'req.res.noArea';
   modal(`<div class="confirm-box"><h2>${t(res.status === 'assigned' ? 'req.res.titleOk' : 'req.res.titleOpen')}</h2>
     <p dir="auto">${esc(t(key, { name, km: res.nearest_km ?? '', limit: DAILY_LIMIT }))}</p>
     <div class="actions"><button type="button" class="btn" data-close>${t('common.done')}</button></div></div>`);
@@ -428,35 +428,38 @@ async function requestResultModal(res) {
 // Also used to CHANGE the doctor of a request that is already booked (auto-assigned, taken or given by a founder):
 // the same visit moves to the new person. Founders are in the list too, after the doctors.
 async function assignModal(r, doctors, areas, onDone) {
-  let appts = [], sess = [];
-  try { [doctors, appts, sess] = await Promise.all([listTreaters().catch(() => doctors),
+  const owner = state.user, page = document.getElementById('main');
+  let appts = [], sess = [], rules = null;
+  try { [doctors, appts, sess, rules] = await Promise.all([listTreaters().catch(() => doctors),
     listAppointments({ from: r.preferred_date, to: r.preferred_date, statuses: ['planned', 'done'] }),
-    listSessions({ from: r.preferred_date, to: r.preferred_date })]); } catch { /* counts just show 0 */ }
+    listSessions({ from: r.preferred_date, to: r.preferred_date }), planUsers().catch(() => null)]); } catch { /* Leave rules null and mark availability unknown. */ }
   const moving = r.status !== 'open';
   const zones = await loadZones();
-  const linked = new Set(appts.map(a => a.session_id).filter(Boolean));
-  const load = id => appts.filter(a => a.doctor_id === id).length + sess.filter(s => s.doctor_id === id && !linked.has(s.id)).length;
+  if (owner !== state.user || !page?.isConnected) return;
+  const stops = planningStops(appts, sess);
+  const load = id => stops.filter(a => a.doctor_id === id).length;
   const rows = doctors.filter(d => d.active && d.id !== (moving ? r.assigned_doctor_id : null)).map(d => {
     const mine = areas.filter(x => x.doctor_id === d.id);
     const km = mine.length && hasPin(r) ? Math.min(...mine.map(a => kmBetween([r.lat, r.lng], areaMiddle(a.coords)))) : null;
-    return { d, n: load(d.id), km };
-  }).sort((x, y) => (x.d.role === 'admin') - (y.d.role === 'admin') || (x.km ?? 1e9) - (y.km ?? 1e9));
+    return { d, n: load(d.id), km, ...assignmentFit(r, d.id, stops, rules) };
+  }).sort((x, y) => Number(!!x.issue) - Number(!!y.issue) || (x.d.role === 'admin') - (y.d.role === 'admin') || (x.leg ?? 1e9) - (y.leg ?? 1e9) || (x.km ?? 1e9) - (y.km ?? 1e9));
   const now = moving ? doctors.find(d => d.id === r.assigned_doctor_id)?.full_name || '?' : '';
   modal(`<h2>${t(moving ? 'cov.reassignTitle' : 'cov.assignTitle', { name: esc(r.patient_name) })}</h2>
     ${moving ? `<p class="small" dir="auto">${t('cov.reassignNow', { name: `<bdi>${esc(now)}</bdi>` })}</p>` : ''}
     <p class="muted small">${t('cov.assignHelp', { date: fmtDay(r.preferred_date, { weekday: 'long', day: 'numeric', month: 'long' }), limit: DAILY_LIMIT })}</p>
     ${zoneFieldHtml(zones, r.zone_code)}
-    <div class="assign-list">${rows.map(({ d, n, km }) => `<button type="button" class="assign-row ${n >= DAILY_LIMIT ? 'full' : ''}" data-doc="${d.id}">
+    <div class="assign-list">${rows.map(({ d, n, km, issue, leg }) => `<button type="button" class="assign-row ${n >= DAILY_LIMIT ? 'full' : ''}" data-doc="${d.id}">
       <b dir="auto">${esc(d.full_name)}${d.role === 'admin' ? ` <span class="pill">${t('role.founder')}</span>` : ''}</b><span class="small muted">${km != null ? t('cov.kmAway', { km: Math.round(km) }) : d.role === 'admin' ? '' : t('cov.noArea')}</span>
-      <span class="load ${n >= DAILY_LIMIT ? 'full' : ''}"><bdi dir="ltr">${n} / ${DAILY_LIMIT}</bdi></span></button>`).join('')}</div>
+      <span class="load ${n >= DAILY_LIMIT ? 'full' : ''}"><bdi dir="ltr">${rules ? n : '—'} / ${DAILY_LIMIT}</bdi></span>
+      ${issue || leg != null ? '<span class="assignment-fit small">' + (issue ? t('plan.'+issue) : '') + (leg != null ? ' ' + t('plan.previous',{n:leg}) : '') + '</span>' : ''}</button>`).join('')}</div>
     <div class="error" role="alert"></div><div class="actions"><button type="button" class="btn ghost" data-close>${t('common.cancel')}</button></div>`, (m, close) => {
     m.querySelectorAll('[data-doc]').forEach(b => b.onclick = async () => {
       const row = rows.find(x => x.d.id === b.dataset.doc);
       const over = row.n >= DAILY_LIMIT;
       const zone = m.querySelector('[name="zone_code"]')?.value;
       if (zones.length && !zone) { m.querySelector('.error').textContent = zoneText('اختر المنطقة أولاً', 'Choose the area first'); return; }
-      if (!await confirmAction({ title: t(moving ? 'cov.reassignQ' : 'cov.assignQ', { patient: r.patient_name, name: row.d.full_name }), message: over ? t('cov.overLimit', { n: row.n }) : '',
-        confirm: t(moving ? 'cov.reassign' : 'cov.assign'), danger: over })) return;
+      if (!await confirmAction({ title: t(moving ? 'cov.reassignQ' : 'cov.assignQ', { patient: r.patient_name, name: row.d.full_name }), message: row.issue && !over ? t('plan.'+row.issue) : over ? t('cov.overLimit', { n: row.n }) : '',
+        confirm: t(moving ? 'cov.reassign' : 'cov.assign'), danger: over || !!row.issue })) return;
       try { await callRpc('assign_patient_request', { req_id: r.id, doc: row.d.id });
         if (zone) await callRpc('set_request_zone', { req_id: r.id, zone }).catch(e => toast(e.message));
         close(); toast(t(moving ? 'cov.reassigned' : 'cov.assigned')); await onDone(); }

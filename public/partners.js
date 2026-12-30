@@ -82,7 +82,7 @@ function partnerShell() {
     <nav class="p-tabs" aria-label="${esc(t('nav.menu'))}">${['send', 'mine', 'messages', 'profile'].map(k => `<a href="#/${k}" class="${k === tab ? 'on' : ''}" ${k === tab ? 'aria-current="page"' : ''}>${k === 'messages' ? t('nav.messages') : t('ref.tab.' + k)}</a>`).join('')}</nav>
     <main class="tech-main" id="main"></main>
   </div>`;
-  wireLangButtons(); wireBell(); startMessages();
+  wireRoleTabs(); wireLangButtons(); wireBell(); startMessages();
   document.getElementById('pw').onclick = passwordModal;
   document.getElementById('out').onclick = async () => {
     if (!await confirmAction({ title: t('confirm.logout'), confirm: t('me.logout') })) return;
@@ -355,8 +355,10 @@ async function setReferralStatus(r, to, done) {
 }
 
 async function assignReferralModal(r, done) {
+  const owner = state.user, page = document.getElementById('main');
   let doctors;
   try { doctors = (await listTreaters()).filter(d => d.active); } catch (x) { return toast(x.message); } // founders included, last
+  if (owner !== state.user || !page?.isConnected) return;
   modal(`<h2>${t('ref.assignTitle')}</h2><p class="muted" dir="auto">${esc(r.patient_name)}${r.governorate ? ` · ${esc(govName(r.governorate))}` : ''}</p>
     <form>
       <div class="field"><label>${t('ref.pickDoctor')} *</label><select name="doctor" required><option value="">—</option>${doctors.map(d => `<option value="${d.id}" ${d.id === r.assigned_doctor_id ? 'selected' : ''}>${esc(whoLabel(d))}${d.area ? ` · ${esc(d.area)}` : ''}</option>`).join('')}</select></div>

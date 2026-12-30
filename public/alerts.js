@@ -81,6 +81,7 @@ async function refreshAlerts() {
     }
   }
   drawAlerts();
+  document.getElementById('daily-center')?.dispatchEvent(new Event('daily-tick'));
   if (grew) toast(state.user.role === 'doctor' ? t('alert.doctorNew') : t('alert.foundersNew'));
 }
 

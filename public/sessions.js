@@ -196,6 +196,7 @@ function visitRow(a, { showDate = false, queued = new Set(), canEdit = false } =
   return `<div class="visit-row ${a.status}">
     <div class="vr-time">${showDate ? `<b>${fmtDay(a.appt_date, { weekday: 'short', day: 'numeric', month: 'short' })}</b>` : ''}<span>${esc(a.appt_time || t('sched.anyTime'))}</span></div>
     <div class="vr-main"><b dir="auto">${esc(a.patient_name)}</b>
+      ${visitTags(a)}
       <span class="muted small" dir="auto">${a.session_type ? esc(typeLabel(a.session_type)) + ' · ' : ''}${esc(a.location || '')}${mapLinkHtml(a.location_url)}</span></div>
     <div class="vr-actions">${waiting ? `<span class="status waiting">${icon('upload')} ${t('today.waiting')}</span>`
       : planned ? `<button type="button" class="btn sm" data-done="${a.id}">${icon('check')} ${t('sched.markDone')}</button>`
@@ -212,10 +213,11 @@ function nextVisitCard(now, soon, queued) {
   if (!a) return '';
   const isToday = a.appt_date === today();
   const when = `${isToday ? t('next.today') : fmtDay(a.appt_date, { weekday: 'long', day: 'numeric', month: 'short' })}${a.appt_time ? ` · <bdi dir="ltr">${esc(a.appt_time)}</bdi>` : ''}`;
-  const map = /^https:\/\//i.test(a.location_url || '') ? `<a class="btn ghost" href="${esc(a.location_url)}" target="_blank" rel="noopener">${icon('map')}${t('next.map')}</a>` : '';
+  const map = /^https:\/\//i.test(a.location_url || '') ? `<a class="btn ghost" href="${esc(a.location_url)}" target="_blank" rel="noopener">${icon('map')}<span class="map-full">${t('next.map')}</span><span class="map-short">${t('ux.map')}</span></a>` : '';
   return `<section class="next-visit">
     <div class="nv-top"><span class="nv-label">${t('next.title')}</span><span class="nv-when">${when}</span></div>
-    <h2 dir="auto">${esc(a.patient_name)}</h2>
+    <h2><bdi>${esc(a.patient_name)}</bdi></h2>
+    ${visitTags(a)}
     <p class="nv-where" dir="auto">${a.session_type ? esc(typeLabel(a.session_type)) + ' · ' : ''}${esc(a.location || '')}</p>
     <div class="nv-actions">${map}${isToday ? `<button type="button" class="btn" data-done="${a.id}">${icon('check')} ${t('sched.markDone')}</button>` : ''}
       <button type="button" class="btn ghost" data-open="${a.id}">${t('today.details')}</button></div>
@@ -342,14 +344,18 @@ async function sessionsPage(main) {
       <div><h1>${t('sessions.title')}</h1><p class="muted">${t('sessions.sub')}</p></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="add">${t('sessions.add')}</button><button class="btn" id="excel" disabled>${t('sessions.excel')}</button></div>
     </div>
-    <div class="stats" id="stats"></div>
-    <div class="toolbar">
-      <div class="field grow"><label for="q">${t('sessions.search')}</label><input id="q" placeholder="${esc(t('sessions.search.ph'))}" dir="auto"></div>
+    <details class="compact-tools totals" ${innerWidth > 760 ? 'open' : ''}><summary>${t('ux.stats')}</summary><div class="stats" id="stats"></div></details>
+    <div class="toolbar session-search">
+      <div class="field grow"><label for="q">${t('ux.list')}</label><input id="q" placeholder="${esc(t('sessions.search.ph'))}" dir="auto"></div>
+    </div>
+    <details class="compact-tools" ${innerWidth > 760 ? 'open' : ''}><summary>${t('ux.filters')} <span id="filter-summary"></span></summary>
+    <div class="toolbar filter-body">
       <div class="field"><label for="doc">${t('form.doctor')}</label><select id="doc"><option value="">${t('sessions.allDoctors')}</option>${doctors.map(d => `<option value="${d.id}">${esc(whoLabel(d))}</option>`).join('')}</select></div>
       <div class="field"><label for="from">${t('sessions.from')}</label><input id="from" type="date" value="${today().slice(0, 8)}01"></div>
       <div class="field"><label for="to">${t('sessions.to')}</label><input id="to" type="date"></div>
       <div class="seg" role="group" aria-label="${esc(t('sessions.view'))}"><button data-view="grouped">${t('sessions.byDoctor')}</button><button data-view="list">${t('sessions.oneList')}</button></div>
     </div>
+    </details>
     <p class="muted small range-hint" id="rangehint">${t('sessions.monthHint')} <button type="button" class="link" id="alltime">${t('sessions.allTime')}</button></p>
     <div id="list">${skeleton('table')}</div>`;
   const f = id => main.querySelector('#' + id);
@@ -362,6 +368,9 @@ async function sessionsPage(main) {
   let loadNo = 0;
   const load = async () => {
     const mine = ++loadNo;
+    const {from,to,doctorId} = filters();
+    f('filter-summary').textContent = [doctorId && f('doc').selectedOptions[0]?.textContent,
+      from || to ? [from && fmtDate(from),to && fmtDate(to)].filter(Boolean).join(' – ') : t('day.all')].filter(Boolean).join(' · ');
     excel.disabled = true;
     let sessions;
     try { sessions = await listSessions(filters()); }
@@ -407,7 +416,13 @@ async function sessionsPage(main) {
   ['doc', 'from', 'to'].forEach(id => f(id).onchange = () => { f('rangehint').hidden = true; load(); });
   f('alltime').onclick = () => { f('from').value = ''; f('rangehint').hidden = true; load(); };
   main.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { state.sessionsView = b.dataset.view; setView(); load(); });
-  f('add').onclick = () => modal(`<h2>${t('sessions.addTitle')}</h2><form>${sessionFormHtml({}, { doctors, fees: true })}<div class="error" role="alert"></div>
+  wireSessionViews(main, filters, setView, load);
+  f('add').onclick = () => addSessionModal(doctors, load);
+  load();
+}
+
+function addSessionModal(doctors, load) {
+  modal(`<h2>${t('sessions.addTitle')}</h2><form>${sessionFormHtml({}, { doctors, fees: true })}<div class="error" role="alert"></div>
       <div class="actions"><button type="button" class="btn ghost" data-close>${t('common.cancel')}</button><button class="btn">${t('sessions.addBtn')}</button></div></form>`, (m, close) => {
     const form = m.querySelector('form'), owner = state.user.id;
     wireSessionDraft(form, 'add-session');
@@ -419,6 +434,4 @@ async function sessionsPage(main) {
       clearDraft('add-session'); close(); toast(t(r.linkedVisit ? 'sessions.addedLinked' : 'sessions.added')); load();
     });
   });
-  load();
 }
-

@@ -111,32 +111,21 @@ async function overviewPage(main) {
   const first = state.user.full_name.replace(/^(Dr\.?|د\.)\s*/i, '').split(' ')[0];
   const nothingYet = !doctors.some(d => d.stats.total > 0) && !upcoming.length;
   main.innerHTML = `
-    <section class="band">
+    <section class="band overview-head">
       <div class="head">
         <div class="band-who">${avatarHtml(state.user)}<div><h1 dir="auto">${esc(t('ov.hello', { name: first }))}</h1><p class="muted">${t('ov.title')} · ${fmtDay(td, { weekday: 'long', day: 'numeric', month: 'long' })}</p></div></div>
-        <div class="band-actions"><a class="btn ghost" href="#/schedule">${t('ov.toSchedule')}</a><a class="btn" href="#/report">${t('ov.toReport')}</a></div>
+        <div class="band-actions"><a class="btn" href="#/schedule">${t('ov.toSchedule')}</a><a class="btn ghost" href="#/report">${t('ov.toReport')}</a></div>
       </div>
-      <div class="stats">
+    </section>
+    ${nothingYet ? firstDayCard(doctors.length) : ''}
+    <section class="card daily-center" id="daily-center"></section>
+    <div class="stats ov-totals">
         ${kpi(thisWeek.length, t('ov.kpi.week'), delta(thisWeek.length, lastWeekSoFar.length))}
         ${kpi(thisMonth.length, t('ov.kpi.month'), delta(thisMonth.length, lastMonthSoFar.length))}
         ${kpi(`<bdi dir="ltr">${active.filter(d => activeThisWeek.has(d.id)).length} / ${active.length}</bdi>`, t('ov.kpi.active'))}
         ${kpi(upcoming.length, t('ov.kpi.upcoming'))}
-      </div>
-    </section>
-    ${nothingYet ? firstDayCard(doctors.length) : ''}
-    ${unclosed.length ? `<section class="card closing-card"><div class="card-head"><h2>${icon('warn')} ${t('ov.unclosed', { n: unclosed.length })}</h2></div>
-      <p class="muted small">${t('ov.unclosedHelp')}</p>
-      <div class="table-wrap cards"><table><tbody>${unclosed.slice(0, 8).map(a => `<tr>
-        <td class="c-date" style="white-space:nowrap">${fmtDay(a.appt_date, { weekday: 'short', day: 'numeric', month: 'short' })}<span class="muted small c-time">${esc(a.appt_time)}</span></td>
-        <td class="c-doctor" dir="auto">${esc(a.doctor_name)}</td><td class="c-patient" dir="auto"><strong>${esc(a.patient_name)}</strong></td>
-        <td class="c-edit"><button type="button" class="btn ghost sm" data-visit="${a.id}">${t('common.open')}</button></td></tr>`).join('')}</tbody></table></div>
-      ${unclosed.length > 8 ? `<p class="muted small">${t('ov.more', { n: unclosed.length - 8 })}</p>` : ''}</section>` : ''}
+    </div>
     <div class="ov-grid">
-      <section class="card ov-wide ${quiet.length ? 'quiet-card' : 'ok-strip'}"><h2 class="card-title">${t('ov.attention')}</h2><p class="muted small">${t('ov.attentionSub')}</p>
-        ${quiet.length ? `<ul class="alerts">${quiet.map(({ d, days }) => `<li><span class="alert-icon" aria-hidden="true">${icon('warn')}</span><span><a href="#/doctors/${d.id}" dir="auto">${esc(d.full_name)}</a><br><span class="muted small">${t('ov.seen', { a: ago(lastSeen.get(d.id)) })} · ${days === null ? t('ov.never') : t('ov.daysAgo', { n: days })}</span></span>
-          <button type="button" class="btn ghost sm" data-remind="${d.id}" data-days="${days ?? ''}">${t('remind.btn')}</button></li>`).join('')}</ul>`
-          : active.length ? `<p class="ok-line">${icon('check')} ${t('ov.allActive')}</p>` : `<p class="muted small">${t('ov.noData')}</p>`}
-      </section>
       <section class="card ov-wide"><h2 class="card-title">${t('ov.coming')}</h2>
         ${upcoming.length ? `<div class="table-wrap cards"><table><thead><tr><th>${t('th.date')}</th><th>${t('th.doctor')}</th><th>${t('th.patient')}</th><th>${t('th.type')}</th><th>${t('th.location')}</th></tr></thead><tbody>
           ${upcoming.slice(0, 12).map(a => `<tr><td class="c-date" style="white-space:nowrap">${fmtDay(a.appt_date, { weekday: 'short', day: 'numeric', month: 'short' })}<span class="muted small c-time">${esc(a.appt_time)}</span></td>
@@ -151,8 +140,7 @@ async function overviewPage(main) {
         <h3 class="sub-title">${t('ov.areas')}</h3>${barList(topAreas(thisMonth), t('ov.noData'))}</section>
     </div>`;
   main.querySelectorAll('.band .n[data-n]').forEach(el => countUp(el, +el.dataset.n));
-  wireReminders(main, doctors);
-  main.querySelectorAll('[data-visit]').forEach(b => b.onclick = () => visitModal(unclosed.find(a => a.id == b.dataset.visit), () => overviewPage(main), doctors));
+  wireActionCenter(main, { unclosed, quiet, lastSeen, visits: upcoming.filter(a => a.appt_date === td) });
 }
 
 // Shown on the Overview until anything has been logged or booked.
@@ -196,12 +184,59 @@ function remindWhatsApp(d, days) {
   navigator.clipboard?.writeText(text);
   toast(t('remind.copied'));
 }
-function wireReminders(root, doctors) {
-  root.querySelectorAll('[data-remind]').forEach(b => b.onclick = () =>
-    remindDoctor(doctors.find(d => d.id === b.dataset.remind), b.dataset.days === '' ? null : Number(b.dataset.days), b));
-}
 
 // ---------- Monthly report ----------
+// Compare days within the displayed period. Keep quiet months on the low end.
+function dailyTrend(days, start) {
+  const max = Math.max(1, ...days.map(d => d.value));
+  const selected = days.at(-1).current ? days.length - 1 : days.findIndex(d => d.value === max);
+  const bars = days.map(({ value, label, current }, i) => {
+    const date = fmtDay(addDays(start, i), { weekday: 'short', day: 'numeric', month: 'short' });
+    const detail = esc(`${date} · ${t('rep.sessions')}: ${value}`);
+    const level = value < 2 ? value : 2 + Math.floor(6 * (value - 2) / (Math.max(10, max) - 2));
+    return `<button type="button" class="trend-day" aria-label="${detail}" tabindex="${i === selected ? 0 : -1}"
+      ${current ? 'aria-current="date"' : ''} style="--fill:var(--level-${level});--height:${value / max * 100}%">
+      <span class="trend-bar"><b>${value}</b></span><span class="trend-date">${label}</span></button>`;
+  });
+  return `<div class="day-trend" role="group" aria-label="${t('rep.daily')}">
+    <div class="trend-readout">
+      <button type="button" aria-label="${t('rep.prevDay')}">‹</button>
+      <span aria-live="polite"></span>
+      <button type="button" aria-label="${t('rep.nextDay')}">›</button>
+    </div>
+    <div class="trend-grid${max >= 100 ? ' trend-wide' : ''}" style="--days:${days.length};--half:${Math.ceil(days.length/2)};--third:${Math.ceil(days.length/3)}">${bars.join('')}</div>
+  </div>`;
+}
+
+function wireDailyTrend(main) {
+  const chart = main.querySelector('.day-trend');
+  if (!chart) return;
+  const bars = [...chart.querySelectorAll('.trend-day')];
+  const [prev, next] = chart.querySelectorAll('.trend-readout button');
+  const detail = chart.querySelector('.trend-readout span');
+  const direction = getComputedStyle(chart).direction === 'rtl' ? -1 : 1;
+  let index = bars.findIndex(b => b.tabIndex === 0);
+  function select(i) {
+    bars[index].tabIndex = -1;
+    index = (i + bars.length) % bars.length;
+    bars[index].tabIndex = 0;
+    detail.textContent = bars[index].getAttribute('aria-label');
+  }
+  select(index);
+  prev.onclick = () => select(index - 1);
+  next.onclick = () => select(index + 1);
+  bars.forEach((bar, i) => {
+    bar.onpointerenter = e => { if (e.pointerType === 'mouse') select(i); };
+    bar.onclick = bar.onfocus = () => select(i);
+    bar.onkeydown = e => {
+      const target = { ArrowLeft: i - direction, ArrowRight: i + direction, Home: 0, End: bars.length - 1 }[e.key];
+      if (target == null) return;
+      e.preventDefault();
+      bars[(target + bars.length) % bars.length].focus();
+    };
+  });
+}
+
 async function reportPage(main, arg) {
   const td = today();
   const ym = /^\d{4}-\d{2}$/.test(arg || '') ? arg : td.slice(0, 7);
@@ -285,7 +320,7 @@ async function reportPage(main, arg) {
         ${note ? `<p class="muted small">${note}</p>` : ''}
       </section>
       ${m.length ? `<section class="rep-trend"><h2 class="rep-section">${t('rep.daily')}</h2>
-        <p class="small muted">${peak}</p>${columnChart(days, t('rep.daily'))}</section>` : ''}
+        <p class="small muted">${peak}</p>${dailyTrend(days, start)}${columnChart(days, t('rep.daily'))}</section>` : ''}
       <h2 class="rep-section">${t('rep.byDoctor')}</h2>
       <div class="table-wrap"><table class="rep-table"><thead><tr><th>${t('th.doctor')}</th><th>${t('rep.sessions')}</th><th>${t('rep.patients')}</th><th>${t('rep.hours')}</th>
         ${TYPE_ORDER.map(k => `<th>${esc(typeLabel(k))}</th>`).join('')}<th>${t('profile.last')}</th></tr></thead><tbody>
@@ -304,6 +339,7 @@ async function reportPage(main, arg) {
       <footer class="rep-foot"><span>${t('rep.footer')}</span><span dir="ltr">niletherapyport.site</span></footer>
     </article>`;
 
+  wireDailyTrend(main);
   main.querySelector('#month').onchange = e => { if (e.target.value) location.hash = `#/report/${e.target.value}`; };
   main.querySelector('#print').onclick = () => window.print();
   main.querySelector('#excel').onclick = () => {
