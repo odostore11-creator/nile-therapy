@@ -21,7 +21,10 @@ window.addEventListener('popstate', () => {
 async function boot() {
   try { state.user = await loadMe(); } catch { state.user = null; }
   sb.auth.onAuthStateChange(event => {
-    if (event === 'SIGNED_OUT' && state.user) { state.user = null; location.hash = ''; render(); }
+    if (event !== 'SIGNED_OUT') return;
+    const active = state.user || signInStep;
+    signInStep = null; passwordWarning = false;
+    if (active) { state.user = null; location.hash = ''; render(); }
   });
   render();
 }
@@ -109,17 +112,21 @@ function renderLogin() {
     </section>
   </div>`;
   wireLangButtons();
+  if (signInStep) return renderCodeStep(document.getElementById('login'));
   document.getElementById('login').onsubmit = async e => {
     e.preventDefault();
     const btn = e.target.querySelector('button[type=submit]'); btn.disabled = true;
     try {
       const b = formData(e.target);
-      const { error } = await sb.auth.signInWithPassword({ email: loginEmail(b.username), password: String(b.password || '') });
+      const { data, error } = await sb.auth.signInWithPassword({ email: loginEmail(b.username), password: String(b.password || '') });
       if (error) throw new Error(/invalid login credentials/i.test(error.message) ? t('err.wrongLogin')
         : /rate limit|too many/i.test(error.message) ? t('err.tooMany') : friendly(error));
+      passwordWarning = !!data?.weakPassword;
       const me = await loadMe();
+      if (signInStep) return render();
       if (!me) throw new Error(t('err.accountOff'));
       state.user = me;
+      if (passwordWarning) toast(t('sec.advice'));
       // A shared link (e.g. #/schedule) opened while logged out: go there after login. Otherwise the account's home page.
       // render() already sends a page the role can't open back to that role's home.
       const wanted = /^#\/[a-z]/.test(location.hash) && me.role !== 'tech';
@@ -163,7 +170,7 @@ function shell(active, renderPage) {
       ${techTeamHtml()}
       <details class="me">
         <summary class="me-top">${avatarHtml(u, 'sm')}<span><strong dir="auto">${esc(u.full_name)}</strong><span class="muted" dir="auto">${esc(u.title || t(u.role === 'admin' ? 'role.founder' : 'role.doctor'))}</span></span><span class="chev" aria-hidden="true"></span></summary>
-        <div class="me-menu">${themeRowHtml()}${langButton()}<button type="button" id="install" hidden>${t('install.btn')}</button><button type="button" id="pw">${t('me.password')}</button><button type="button" id="out">${t('me.logout')}</button></div>
+        <div class="me-menu">${themeRowHtml()}${langButton()}<button type="button" id="install" hidden>${t('install.btn')}</button><button type="button" id="pw">${t('sec.title')}</button><button type="button" id="out">${t('me.logout')}</button></div>
       </details>
       </div>
     </aside>
@@ -195,7 +202,7 @@ function shell(active, renderPage) {
     try { localStorage.removeItem(meKey(u.id)); localStorage.removeItem(`nt_visits_${u.id}`); } catch { /* fine */ } // the offline copies go too
     await pushForget(); state.user = null; location.hash = ''; await sb.auth.signOut({ scope: 'local' }); render(); // only this device
   };
-  document.getElementById('pw').onclick = u.role === 'doctor' ? askForPasswordModal : passwordModal;
+  document.getElementById('pw').onclick = securityModal;
   const pageEl = document.getElementById('main');
   pageEl.classList.add('page-in');
   setLivePage(active, renderPage, pageEl); // live updates redraw this page when something changes
@@ -307,22 +314,21 @@ function passwordModal() {
     <form id="pwf">
       <div class="field"><label>${t('pw.current')}</label><input name="current" dir="ltr" type="password" required autocomplete="current-password"></div>
       <div class="field"><label>${t('pw.new')}</label><input name="next" dir="ltr" type="password" minlength="8" required autocomplete="new-password"></div>
+      <p class="small muted">${t('sec.hint')}</p>
       <div class="error" id="pwerr" role="alert"></div>
       <div class="actions"><button type="button" class="btn ghost" data-close>${t('common.cancel')}</button><button class="btn">${t('common.save')}</button></div>
     </form>`, (m, close) => {
+    const owner = state.user;
     const pwForm = m.querySelector('form');
     onSubmit(pwForm, async () => {
       {
         const b = formData(pwForm);
         if (String(b.next || '').length < 8) throw new Error(t('err.pwShort'));
         if (!await confirmAction({ title: t('confirm.password'), message: t('confirm.passwordMsg'), confirm: t('pw.title') })) return;
-        // Supabase doesn't ask for the old password, so check it ourselves first.
-        const { error: wrong } = await sb.auth.signInWithPassword({ email: loginEmail(state.user.username), password: String(b.current || '') });
-        if (wrong) throw new Error(t('err.pwWrong'));
-        const { error } = await sb.auth.updateUser({ password: String(b.next) });
-        if (error) throw new Error(friendly(error));
-        await sb.auth.signOut({ scope: 'others' }); // log out other devices, like v0.1
-        close(); toast(t('pw.done'));
+        if (owner !== state.user || !m.isConnected) return;
+        await changeProtectedPassword(b.current, b.next);
+        const { error } = await sb.auth.signOut({ scope: 'others' });
+        close(); toast(t(error ? 'sec.partial' : 'pw.done'));
       }
     });
   });

@@ -6,7 +6,7 @@
 //              governorate?, address?, notes? }                                      -> { id, username, password }   founders + tech team
 //   { action: 'reset_partner_password', partner_id }                                  -> { username, password }       founders + tech team
 // Passwords are generated here and returned once; they are never stored in plain text.
-import { admin, bearer, HttpError, randomPassword, requireFounder, serve, str } from '../_shared/common.ts';
+import { admin, asUser, bearer, HttpError, randomPassword, requireFounder, serve, str } from '../_shared/common.ts';
 
 const EMAIL_DOMAIN = 'nile.local';
 const PARTNER_KINDS = ['doctor', 'hospital', 'clinic', 'other'];
@@ -17,7 +17,7 @@ async function requireFounderOrTech(req: Request) {
   if (!token || token.startsWith('sb_')) throw new HttpError(401, 'Please log in');
   const { data, error } = await admin.auth.getUser(token);
   if (error || !data.user) throw new HttpError(401, 'Please log in again');
-  const { data: me } = await admin.from('profiles').select('*').eq('id', data.user.id).maybeSingle();
+  const { data: me } = await asUser(req).from('profiles').select('*').eq('id', data.user.id).maybeSingle();
   if (!me || !me.active || !['admin', 'tech'].includes(me.role)) throw new HttpError(403, 'Only founders or the technical team can do this');
   return me;
 }

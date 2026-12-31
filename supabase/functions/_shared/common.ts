@@ -61,7 +61,8 @@ export async function requireFounder(req: Request): Promise<Profile> {
   if (!token || token.startsWith('sb_')) throw new HttpError(401, 'Please log in');
   const { data, error } = await admin.auth.getUser(token);
   if (error || !data.user) throw new HttpError(401, 'Please log in again');
-  const { data: me } = await admin.from('profiles').select('*').eq('id', data.user.id).maybeSingle();
+  // Read as the caller so the same role and MFA restrictions apply before privileged work.
+  const { data: me } = await asUser(req).from('profiles').select('*').eq('id', data.user.id).maybeSingle();
   if (!me || !me.active || me.role !== 'admin') throw new HttpError(403, 'Only founders can do this');
   return me as Profile;
 }

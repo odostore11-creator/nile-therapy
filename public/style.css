@@ -146,6 +146,26 @@ tbody tr:hover { background: #f7fafd; }
 
 /* ---------- doctors ---------- */
 .profile > * { min-width: 0; }
+.sec-panel, .sec-card, .sec-panel form { display: grid; gap: 12px; min-width: 0; }
+.sec-panel > *, .sec-panel form > *, .sec-card > * { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.sec-card { background: var(--surface-2); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+.sec-line { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.sec-line h3 { margin: 0; font-size: 16px; }
+.sec-panel .btn { min-height: 44px; height: auto; white-space: normal; line-height: 1.4; }
+.sec-panel summary { cursor: pointer; color: var(--brand-ink); font-weight: 600; padding-block: 6px; }
+.sec-panel code { display:block; padding: 10px; background: var(--surface-2); overflow-wrap:anywhere; user-select:all; }
+.sec-qr { justify-self: center; background: white; width: 180px; max-width: 100%; padding: 10px; border-radius: 12px; }
+.sec-panel > bdi { text-align: center; font-size: 14px; }
+.sec-panel [name=code] { text-align:center; letter-spacing: .24em; font-size: 21px; }
+.sec-panel .error:empty { display:none; }
+.sec-line .btn { padding-inline: 12px; font-size: 13px; }
+html[data-theme="dark"] :is(.sec-panel,#pwf,#login) .error:not(:empty) { color: var(--danger); border-color: var(--danger); }
+@media (max-width: 980px) {
+  .login:has(.sec-panel) { align-content: start; grid-template-columns: minmax(0,1fr); }
+  .login:has(.sec-panel) .login-words { display:none; }
+  .login:has(.sec-panel) .login-art { padding-block: 20px 4px; }
+  .login:has(.sec-panel) .login-card { padding: 20px 16px; }
+}
 .doctor-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 @media screen and (max-width: 980px) {
   .head > .doctor-actions {

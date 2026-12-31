@@ -4,7 +4,7 @@
 // to the portal, where the details are behind a login. The PATIENT's own summary (patientEmails) goes only to the email they typed.
 // No login needed to wake it (it returns nothing but {ok}); the 'test' action needs a founder or tech login.
 // Needs the secret RESEND_API_KEY, and email_settings.enabled + addresses (set on the tech page, Emails tab).
-import { admin, bearer, HttpError, serve } from '../_shared/common.ts';
+import { admin, asUser, bearer, HttpError, serve } from '../_shared/common.ts';
 
 const PORTAL = 'https://niletherapyport.site/';
 const KEY = Deno.env.get('RESEND_API_KEY') ?? '';
@@ -304,7 +304,7 @@ async function test(req: Request) {
   if (!token || token.startsWith('sb_')) throw new HttpError(401, 'Please log in');
   const { data: u } = await admin.auth.getUser(token);
   if (!u?.user) throw new HttpError(401, 'Please log in again');
-  const { data: me } = await admin.from('profiles').select('role, active').eq('id', u.user.id).maybeSingle();
+  const { data: me } = await asUser(req).from('profiles').select('role, active').eq('id', u.user.id).maybeSingle();
   if (!me?.active || !['admin', 'tech'].includes(me.role)) throw new HttpError(403, 'Only founders or the technical team can do this');
   if (!KEY) throw new HttpError(400, 'RESEND_API_KEY is not set yet (Supabase > Edge Functions > Secrets).');
   const { count } = await admin.from('email_log').select('id', { count: 'exact', head: true }).eq('kind', 'test').gte('created_at', new Date(Date.now() - 60e3).toISOString());

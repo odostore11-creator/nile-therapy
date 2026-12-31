@@ -79,12 +79,14 @@ async function loadMe() {
   const offlineMe = () => { try { const me = JSON.parse(localStorage.getItem(meKey(session.user.id)) || 'null'); return me?.active ? me : null; } catch { return null; } };
   // Ask the server whether this login is still valid (it may have been ended on another device).
   const { data: { user }, error } = await sb.auth.getUser();
-  if (error && isNetworkError(error)) return offlineMe(); // no signal: open with the saved profile
+  if (error && isNetworkError(error)) return await needsCode(session.user) ? null : offlineMe();
   if (error || !user) { await sb.auth.signOut({ scope: 'local' }).catch(() => {}); return null; }
+  if (user.id !== session.user.id || await needsCode(user)) return null;
   let me;
   try { me = check(await sb.from('profiles').select('*').eq('id', user.id).maybeSingle()); }
   catch (e) { if (isNetworkError(e)) return offlineMe(); throw e; }
-  if (!me || !me.active) { try { localStorage.removeItem(meKey(user.id)); } catch { /* fine */ } await sb.auth.signOut(); return null; }
+  // A stale device may have lost access after MFA setup. Never end the verified device's session.
+  if (!me || !me.active) { try { localStorage.removeItem(meKey(user.id)); } catch { /* fine */ } await sb.auth.signOut({ scope: 'local' }); return null; }
   try { localStorage.setItem(meKey(me.id), JSON.stringify(me)); } catch { /* full/blocked */ }
   return me;
 }
