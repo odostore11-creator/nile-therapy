@@ -90,7 +90,7 @@ async function techDoctorsPage(main) {
 async function techControlCenter(main) {
   if (!isTech()) return;
   const owner = state.user;
-  const tools = [['doctors','lock','tabs.doctorLogins'],['partners','users','nav.partners'],
+  const tools = [['monitor','target','mon.title'],['doctors','lock','tabs.doctorLogins'],['partners','users','nav.partners'],
     ['messages','chat','nav.messages'],['emails','send','tabs.emails'],['commission','file','tabs.commission']];
   main.innerHTML = `<div class="tc">
     <header class="tc-head"><div><h1>${t('tc.title')}</h1><span class="muted small" role="status">${t('tc.loading')}</span></div>
@@ -156,14 +156,14 @@ async function techControlCenter(main) {
   if (current()) panel.querySelector('[role=status]').textContent = t('tc.time',{
     time:new Date().toLocaleTimeString(LANG === 'ar'?'ar-EG':'en-GB',{hour:'2-digit',minute:'2-digit'})});
 }
-const techTab = () => (['notes', 'messages', 'partners', 'doctors', 'errors', 'usage', 'commission', 'emails'].includes(route()[0]) ? route()[0] : '');
+const techTab = () => (['monitor', 'notes', 'messages', 'partners', 'doctors', 'errors', 'usage', 'commission', 'emails'].includes(route()[0]) ? route()[0] : '');
 function techShell() {
   $app.innerHTML = `<div class="tech-shell">
     <header class="tech-bar">
       <div class="brand"><span class="brand-mark"><img src="logo-mark.png" alt="" width="34" height="34"></span><span><b>Nile Therapy</b><small>${t('notes.techArea')}</small></span></div>
       <div class="row">${bellHtml()}${langButton()}<button type="button" class="btn ghost" id="pw">${t('sec.title')}</button><button type="button" class="btn ghost" id="out">${t('me.logout')}</button></div>
     </header>
-    <nav class="p-tabs" aria-label="${esc(t('nav.menu'))}">${[['', t('tc.title')], ['notes', t('notes.techTitle')], ['messages', t('nav.messages')], ['partners', t('nav.partners')], ['doctors', t('tabs.doctorLogins')], ['errors', t('tabs.errors')], ['usage', t('tabs.usage')], ['commission', t('tabs.commission')], ['emails', t('tabs.emails')]].map(([k, l]) => `<a href="#/${k}" class="${k === techTab() ? 'on' : ''}" ${k === techTab() ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>
+    <nav class="p-tabs" aria-label="${esc(t('nav.menu'))}">${[['', t('tc.title')], ['monitor', t('mon.title')], ['notes', t('notes.techTitle')], ['messages', t('nav.messages')], ['partners', t('nav.partners')], ['doctors', t('tabs.doctorLogins')], ['errors', t('tabs.errors')], ['usage', t('tabs.usage')], ['commission', t('tabs.commission')], ['emails', t('tabs.emails')]].map(([k, l]) => `<a href="#/${k}" class="${k === techTab() ? 'on' : ''}" ${k === techTab() ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>
     <main class="tech-main" id="main"></main>
   </div>`;
   wireRoleTabs(); wireLangButtons(); wireBell(); startMessages();
@@ -173,7 +173,7 @@ function techShell() {
     await pushForget(); state.user = null; location.hash = ''; await sb.auth.signOut({ scope: 'local' }); render();
   };
   const main = document.getElementById('main');
-  const draw = { notes: techNotesPage, messages: el => messagesPage(el, route()[1]), partners: partnersPage, doctors: techDoctorsPage, errors: techErrorsPage, usage: techUsagePage, commission: techCommissionPage, emails: techEmailsPage }[techTab()] || techControlCenter;
+  const draw = { monitor: techMonitorPage, notes: techNotesPage, messages: el => messagesPage(el, route()[1]), partners: partnersPage, doctors: techDoctorsPage, errors: techErrorsPage, usage: techUsagePage, commission: techCommissionPage, emails: techEmailsPage }[techTab()] || techControlCenter;
   setLivePage('tech-' + (techTab() || 'control'), draw, main);
   trackVisit('tech-' + (techTab() || 'control'));
   startLive();

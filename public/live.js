@@ -13,8 +13,8 @@ const LIVE_TABLES_BY_ROLE = {
   partner: ['referrals', 'partner_profiles', 'profiles'],
   tech: ['tech_notes', 'profiles', 'partner_profiles', 'client_errors', 'email_settings', 'email_log', 'tech_commission', 'tech_payouts'],
 };
-// Pages with a map editor or the AI room are never redrawn under the user; they get the bar.
-const LIVE_BAR_ONLY = new Set(['coverage', 'requests', 'chat']);
+// Preserve open editors and monitoring details. Show the update bar instead of redrawing.
+const LIVE_BAR_ONLY = new Set(['coverage', 'requests', 'chat', 'tech-monitor']);
 const live = { ch: null, timer: null, pending: false, page: null, dirty: false };
 
 // shell() / techShell() tell us which page is open and how to draw it again.

@@ -9,3 +9,7 @@ verify_jwt = false
 
 [functions.send-push]
 verify_jwt = false
+
+# Checks the bearer with Auth and calls an MFA-gated tech RPC as that user.
+[functions.tech-monitor]
+verify_jwt = false

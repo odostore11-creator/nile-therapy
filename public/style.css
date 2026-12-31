@@ -1019,6 +1019,34 @@ html[dir="rtl"] td[dir="auto"], html[dir="rtl"] td [dir="auto"] { text-align: ri
 .tc details { padding:10px 12px; background:var(--water-soft); border-radius:10px; font-size:14px; }
 .tc summary { cursor:pointer; color:var(--brand-ink); font-weight:600; }
 .tc details p { margin-top:8px; }
+.monitor h1 { margin:0; font-size:clamp(22px,4vw,28px); }
+.monitor [role=status] { margin:3px 0 16px; }
+.mon-filter { display:flex; gap:6px; margin-bottom:16px; }
+.mon-filter button { flex:0 1 auto; border:1px solid var(--line); padding:8px 14px; background:var(--surface); color:var(--ink); border-radius:24px; cursor:pointer; font-size:14px; font-weight:600; }
+.mon-filter button[aria-pressed=true] { background:var(--brand-solid,var(--brand)); color:white; border-color:transparent; }
+.monitor section { padding:0 18px; margin:0 0 14px; }
+.monitor h2 { display:flex; align-items:center; gap:8px; color:var(--brand-ink); font-size:17px; margin:0; padding:14px 0; }
+.monitor h2 svg { width:19px; height:19px; color:var(--brand); }
+.mon-item { border-top:1px solid var(--line); }
+.mon-item summary { display:flex; align-items:center; gap:12px; padding:13px 0; cursor:pointer; list-style:none; }
+.mon-item summary::-webkit-details-marker { display:none; }
+.mon-item summary::after { content:''; width:7px; height:7px; border:solid var(--muted); border-width:0 2px 2px 0; transform:rotate(45deg); flex:none; margin:0 4px 4px; }
+.mon-item[open] summary::after { transform:rotate(225deg); margin-bottom:-4px; }
+.mon-item small { display:block; color:var(--muted); font-size:13px; }
+.mon-state { margin-inline-start:auto; border-radius:18px; padding:4px 10px; font-size:13px; font-weight:600; background:var(--surface-2); text-align:center; flex:none; }
+.mon-ok .mon-state,.mon-clear { background:var(--water-soft); color:var(--brand-ink); }
+.mon-warn .mon-state { background:var(--coral-soft); color:var(--coral-ink); }
+.mon-details,.mon-clear { padding:12px; border-radius:10px; margin-bottom:14px; }
+.mon-details { background:var(--surface-2); font-size:14px; }
+.mon-details p { margin:6px 0 0; color:var(--muted); }
+.mon-details a { display:inline-block; padding:8px 0; font-weight:600; }
+.monitor :focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
+@media(max-width:540px) {
+  .monitor section { padding:0 12px; }
+  .mon-item summary { gap:6px; font-size:14px; padding:11px 0; }
+  .mon-filter button { padding:8px 10px; font-size:13px; flex:1; }
+  .mon-state { padding:4px 7px; font-size:12px; }
+}
 @media(max-width:660px) {
   .tech-shell:not(.partner-shell) .tech-bar { gap:6px; }
   .tech-shell:not(.partner-shell) .tech-bar .row { display:contents; }
