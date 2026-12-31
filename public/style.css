@@ -1837,6 +1837,20 @@ label > .date-wrap { margin-top: 4px; }
 .care-tabs button[aria-pressed=true], .care-tabs button:hover { color: var(--brand); border-color: var(--brand); }
 .care-section { flex-wrap: wrap; }
 .care-section h3 { font-size: 16px; margin: 0; }
+.care-tabs button { min-width: 0; }
+[data-documents] input[hidden], [data-documents] .error:empty { display: none; }
+.file-filter, .file-entry > div:last-child { display:flex; flex-wrap:wrap; gap:6px; }
+.file-filter { margin-block:14px 4px; }
+.file-filter .btn[aria-pressed=true] { background:var(--water-soft); color:var(--brand-ink); border-color:var(--brand); }
+.file-format { background:var(--water-soft); color:var(--brand-ink); }
+.file-entry { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:10px; padding-block:14px; border-bottom:1px solid var(--line); }
+.file-format { font-size:11px; padding:8px 5px; border-radius:6px; font-weight:700; }
+[data-file-form] form { padding:12px; border:1px solid var(--line); border-radius:12px; margin-block:12px; }
+@media(max-width:600px) {
+  .file-entry { grid-template-columns: auto minmax(0,1fr); }
+  .file-entry > div:last-child { grid-column:2; }
+  .file-entry .btn, .file-filter .btn, [data-file-add] { min-height:40px; }
+}
 .care-record { margin-top: 12px; border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
 .care-record.care-focus { border-color: var(--brand); }
 .care-record p, .care-events bdi { white-space: pre-line; }

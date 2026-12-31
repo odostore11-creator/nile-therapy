@@ -145,7 +145,7 @@ function patientProfile(patientId, initial = 'plan', focusId = '') {
       const latest = sessions.slice().sort((a,b) => b.session_date.localeCompare(a.session_date))[0];
       const team = [...new Set([...sessions,...visits].map(x => x.doctor?.full_name).filter(Boolean))];
       const metric = (key, value) => `<div><span>${t(key)}</span><strong>${esc(value)}</strong></div>`;
-      const tabs = ['plan', ...(founder ? ['followup'] : []), 'timeline'];
+      const tabs = ['plan', ...(founder ? ['followup'] : []), 'timeline', 'documents'];
       body.innerHTML = `<div class="care-person">
         <span class="avatar">${esc(initials(p.full_name))}</span>
         <div><h3 dir="auto">${esc(p.full_name)}</h3><span class="muted small" dir="auto">${esc(p.condition || t('care.noCondition'))}</span></div>
@@ -171,6 +171,11 @@ function patientProfile(patientId, initial = 'plan', focusId = '') {
       };
       const draw = () => {
         m.querySelectorAll('[data-care-tab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.careTab === tab));
+        if (tab === 'documents') {
+          panel.innerHTML = '<div data-documents></div>';
+          patientDocuments(panel.firstChild, patientId, owner);
+          return;
+        }
         if (tab === 'timeline') {
           const events = careTimeline(sessions, visits, requests, referrals, care || []);
           let count = 12;

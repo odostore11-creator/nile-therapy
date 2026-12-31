@@ -13,3 +13,7 @@ verify_jwt = false
 # Checks the bearer with Auth and calls an MFA-gated tech RPC as that user.
 [functions.tech-monitor]
 verify_jwt = false
+
+# Validates Auth and uses the caller's patient RLS before private Storage operations.
+[functions.patient-documents]
+verify_jwt = false

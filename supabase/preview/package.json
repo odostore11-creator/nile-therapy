@@ -1,0 +1,10 @@
+{
+  "name": "nile-portal-database-preview",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node rehearse.mjs" },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.4",
+    "@electric-sql/pglite-postgis": "0.3.4"
+  }
+}
