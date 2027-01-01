@@ -249,12 +249,13 @@ async function partnersPage(main) {
     try { list = await listPartners(); } catch (x) { el.innerHTML = `<p class="error">${esc(x.message)}</p>`; return; }
     el.innerHTML = list.length ? `<div class="doc-grid">${list.map(p => `<article class="card pt-card ${p.active ? '' : 'off'}">
         <div class="doc-top"><div class="avatar">${esc(initials(p.full_name))}</div>
-          <div><h3 dir="auto">${esc(p.full_name)}</h3><div class="muted small">${t('pt.k.' + (p.d.kind || 'doctor'))}${p.d.organization ? ` · <bdi>${esc(p.d.organization)}</bdi>` : ''}</div></div></div>
+          <div><h3 dir="auto">${isFounder()?partnerLink(p.id,p.full_name):esc(p.full_name)}</h3><div class="muted small">${t('pt.k.' + (p.d.kind || 'doctor'))}${p.d.organization ? ` · <bdi>${esc(p.d.organization)}</bdi>` : ''}</div></div></div>
         <p class="muted small"><span dir="ltr">@${esc(p.username)}</span>${p.d.phone ? ` · <span dir="ltr">${esc(p.d.phone)}</span>` : ''}${p.d.governorate ? ` · ${esc(govName(p.d.governorate))}` : ''} ${p.active ? '' : `<span class="pill off">${t('doctors.inactive')}</span>`}</p>
         ${isFounder() ? `<div class="doc-nums"><div><b>${p.n.all}</b><span>${t('pt.n.sent')}</span></div><div><b>${p.n.open}</b><span>${t('pt.n.new')}</span></div></div>` : ''}
-        <div class="row pt-actions"><button type="button" class="btn ghost sm" data-reset="${p.id}">${t('profile.reset')}</button>
+        <div class="row pt-actions">${isFounder()?partnerLink(p.id,t('partner.view'),'btn sm'):''}<button type="button" class="btn ghost sm" data-reset="${p.id}">${t('profile.reset')}</button>
           ${isFounder() ? `<button type="button" class="btn ghost sm" data-toggle="${p.id}" data-on="${p.active ? 1 : 0}">${t(p.active ? 'pt.turnOff' : 'pt.turnOn')}</button>` : ''}</div>
       </article>`).join('')}</div>` : `<div class="card empty">${t('pt.none')}</div>`;
+    wirePartnerLinks(el);
     el.querySelectorAll('[data-reset]').forEach(b => b.onclick = async () => {
       if (!await confirmAction({ title: t('pt.resetQ'), message: t('pt.resetMsg'), confirm: t('profile.reset') })) return;
       try { showCredentials(t('profile.newPw'), await callFunction('admin-doctors', { action: 'reset_partner_password', partner_id: b.dataset.reset }), t('pt.credsIntro')); }
@@ -275,9 +276,10 @@ async function partnersPage(main) {
 }
 
 // ---------- founders: referred patients ----------
-async function listReferrals(status) {
+async function listReferrals(status, partnerId) {
   return allPages(() => {
     const query = sb.from('referrals').select('*, partner:profiles!referrals_partner_id_fkey(full_name), doctor:profiles!referrals_assigned_doctor_id_fkey(full_name)').order('created_at', { ascending: false }).order('id');
+    if (partnerId) return query.eq('partner_id',partnerId);
     return status ? query.eq('status',status) : query;
   });
 }
@@ -286,7 +288,21 @@ function founderRefStatus(r) {
   return { new: ['received', t('ref.fs.new')], assigned: ['assigned', t('ref.fs.assigned')], closed: ['done', t('ref.fs.closed')], declined: ['declined', t('ref.fs.declined')] }[r.status];
 }
 
+function referralFacts(r) {
+  return `<dl class="ref-facts wide">
+          ${r.phone ? `<div><dt>${t('ref.f.phone')}</dt><dd dir="ltr"><a href="tel:${esc(r.phone)}">${esc(r.phone)}</a></dd></div>` : ''}
+          ${r.age != null || r.gender ? `<div><dt>${t('ref.f.age')} / ${t('ref.f.gender')}</dt><dd>${r.age ?? '—'} · ${r.gender ? t('ref.g.' + r.gender) : '—'}</dd></div>` : ''}
+          ${r.governorate || r.address ? `<div><dt>${t('ref.f.address')}</dt><dd dir="auto">${esc([govName(r.governorate), r.address].filter(Boolean).join(' · '))}</dd></div>` : ''}
+          <div><dt>${t('ref.f.urgency')}</dt><dd>${t('ref.u.' + r.urgency)}${r.preferred_start ? ` · ${fmtDate(r.preferred_start)}` : ''}</dd></div>
+          ${r.doctor ? `<div><dt>${t('ref.doctor')}</dt><dd dir="auto">${esc(r.doctor.full_name)}</dd></div>` : ''}
+        </dl>
+        <p class="ref-cond" dir="auto"><b>${t('ref.f.condition')}:</b> ${esc(r.condition)}</p>
+        ${r.notes ? `<p class="ref-notes" dir="auto"><b>${t('ref.f.notes')}:</b> ${esc(r.notes)}</p>` : ''}
+        ${r.founder_note ? `<p class="muted small" dir="auto">${t('ref.fNote')}: ${esc(r.founder_note)}</p>` : ''}`;
+}
+
 async function referralsPage(main) {
+  if (!isFounder()) return;
   state.refFilter ??= 'new';
   main.innerHTML = `<div class="head">
       <div><h1>${t('ref.fTitle')}</h1><p class="muted">${t('ref.fSub')}</p></div>
@@ -300,19 +316,11 @@ async function referralsPage(main) {
     try { all = await listReferrals(); } catch (x) { board.innerHTML = `<p class="error">${esc(x.message)}</p>`; return; }
     const rows = all.filter(r => state.refFilter === 'all' || r.status === state.refFilter);
     board.innerHTML = rows.length ? rows.map(r => `<article class="card ref-card" data-id="${r.id}">
-        <div class="ref-top"><h3 dir="auto">${esc(r.patient_name)}</h3>${refPill(founderRefStatus(r))}${r.urgency === 'urgent' ? `<span class="ref-st ref-urgent">${t('ref.u.urgent')}</span>` : ''}</div>
-        <p class="muted small">${t('ref.from')} <b dir="auto">${esc(r.partner?.full_name || '—')}</b> · ${fmtDate(String(r.created_at).slice(0, 10))}</p>
-        <dl class="ref-facts wide">
-          ${r.phone ? `<div><dt>${t('ref.f.phone')}</dt><dd dir="ltr"><a href="tel:${esc(r.phone)}">${esc(r.phone)}</a></dd></div>` : ''}
-          ${r.age != null || r.gender ? `<div><dt>${t('ref.f.age')} / ${t('ref.f.gender')}</dt><dd>${r.age ?? '—'} · ${r.gender ? t('ref.g.' + r.gender) : '—'}</dd></div>` : ''}
-          ${r.governorate || r.address ? `<div><dt>${t('ref.f.address')}</dt><dd dir="auto">${esc([govName(r.governorate), r.address].filter(Boolean).join(' · '))}</dd></div>` : ''}
-          <div><dt>${t('ref.f.urgency')}</dt><dd>${t('ref.u.' + r.urgency)}${r.preferred_start ? ` · ${fmtDate(r.preferred_start)}` : ''}</dd></div>
-          ${r.doctor ? `<div><dt>${t('ref.doctor')}</dt><dd dir="auto">${esc(r.doctor.full_name)}</dd></div>` : ''}
-        </dl>
-        <p class="ref-cond" dir="auto"><b>${t('ref.f.condition')}:</b> ${esc(r.condition)}</p>
-        ${r.notes ? `<p class="ref-notes" dir="auto"><b>${t('ref.f.notes')}:</b> ${esc(r.notes)}</p>` : ''}
-        ${r.founder_note ? `<p class="muted small" dir="auto">${t('ref.fNote')}: ${esc(r.founder_note)}</p>` : ''}
+        <div class="ref-top"><h3 dir="auto">${r.patient_id?`<button type="button" class="link" data-linked-patient="${r.patient_id}">${esc(r.patient_name)}</button>`:esc(r.patient_name)}</h3>${refPill(founderRefStatus(r))}${r.urgency === 'urgent' ? `<span class="ref-st ref-urgent">${t('ref.u.urgent')}</span>` : ''}</div>
+        <p class="muted small">${t('ref.from')} ${partnerLink(r.partner_id,r.partner?.full_name || t('partner.view'))} · ${fmtDate(String(r.created_at).slice(0, 10))}</p>
+        ${referralFacts(r)}
         <div class="row ref-actions">
+          ${r.patient_id ? `<button class="btn ghost sm" data-linked-patient="${r.patient_id}">${t('care.profile')}</button>` : ''}
           ${r.pdf_path ? `<button type="button" class="btn ghost sm" data-pdf="${esc(r.pdf_path)}">${icon('file')} ${t('ref.openPdf')}</button>` : ''}
           ${r.status === 'new' || r.status === 'assigned' ? `<button type="button" class="btn sm" data-assign="${r.id}">${t(r.status === 'new' ? 'ref.assign' : 'ref.reassign')}</button>` : ''}
           ${r.status === 'assigned' ? `<button type="button" class="btn ghost sm" data-close-ref="${r.id}">${t('ref.markDone')}</button>` : ''}
@@ -320,6 +328,7 @@ async function referralsPage(main) {
           ${r.status === 'closed' || r.status === 'declined' ? `<button type="button" class="btn ghost sm" data-reopen="${r.id}">${t('ref.reopen')}</button>` : ''}
         </div>
       </article>`).join('') : `<div class="card">${emptyHtml('inbox', t(state.refFilter === 'new' ? 'ref.noneNew' : 'ref.none'))}</div>`;
+    wirePartnerLinks(board);
     const byId = id => all.find(r => String(r.id) === String(id));
     board.querySelectorAll('[data-pdf]').forEach(b => b.onclick = () => openPdf(b.dataset.pdf));
     board.querySelectorAll('[data-assign]').forEach(b => b.onclick = () => assignReferralModal(byId(b.dataset.assign), load));
@@ -397,4 +406,114 @@ async function refreshReferralBadge() {
   document.querySelectorAll('.nav[href="#/referrals"] .nav-badge').forEach(b => b.remove());
   if (n) document.querySelectorAll('.nav[href="#/referrals"]').forEach(a => a.insertAdjacentHTML('beforeend', `<span class="nav-badge red">${n}</span>`));
   syncGroupBadges();
+}
+
+// Founder-only drill-downs use the existing dialog stack. Never put patient data in URLs.
+function partnerLink(id,label,style='link') {
+  if (!id || !isFounder()) return esc(label);
+  return `<button type="button" class="${style}" data-partner-view="${esc(id)}"><bdi>${esc(label)}</bdi></button>`;
+}
+function wirePartnerLinks(root) {
+  if (!isFounder()) return;
+  const owner=state.user;
+  function open(key,id,show) {
+    if (!isFounder() || state.user!==owner || !root.isConnected) return;
+    const stack=[...document.querySelectorAll('.modal-bg')];
+    const index=stack.findIndex(bg=>bg.firstElementChild.dataset[key]===String(id));
+    if (index<0) return show();
+    // Return to the existing profile with its search, scroll position and filters intact.
+    stack.slice(index+1).reverse().forEach(bg=>bg.requestClose());
+  }
+  root.querySelectorAll('.pt-card h3 [data-partner-view], .partner-entry > div:first-child button, .ref-top [data-linked-patient]')
+    .forEach(b=>profileSurface(b,'.pt-card,.partner-entry,.ref-card'));
+  root.querySelectorAll('[data-partner-view]').forEach(b=>b.onclick=()=>open('partnerProfile',b.dataset.partnerView,
+    ()=>founderPartnerProfile(b.dataset.partnerView)));
+  root.querySelectorAll('[data-linked-patient]').forEach(b=>b.onclick=()=>open('linkedProfile',b.dataset.linkedPatient,
+    ()=>patientProfile(Number(b.dataset.linkedPatient))));
+}
+
+function founderPartnerProfile(id) {
+  if (!isFounder()) return;
+  const owner=state.user;
+  modal(`${dailyTitle('partner.view')}<div data-partner-body></div>`,m=>{
+    m.classList.add('work-modal','partner-panel');
+    m.dataset.partnerProfile=id;
+    m.setAttribute('aria-label',t('partner.view'));
+    const body=m.querySelector('[data-partner-body]');
+    const valid=()=>m.isConnected && state.user===owner && isFounder();
+    async function load(){
+      if(!valid()) return;
+      body.innerHTML=skeleton('list',3);
+      try {
+        const [p,d,refs]=await Promise.all([
+          Promise.resolve(sb.from('profiles').select('id,full_name,username,phone,active').eq('role','partner').eq('id',id).single()).then(check),
+          Promise.resolve(sb.from('partner_profiles').select('*').eq('id',id).maybeSingle()).then(check),
+          listReferrals(null,id)
+        ]);
+        if(!valid()) return;
+        if(!p) throw Error();
+        const ids=[...new Set(refs.map(r=>r.patient_id).filter(Boolean))], counts=new Map();
+        for(let i=0;i<ids.length;i+=80){
+          const stats=await allPages(()=>sb.from('patient_stats').select('patient_id,sessions').in('patient_id',ids.slice(i,i+80)).order('patient_id'));
+          if(!valid()) return;
+          stats.forEach(s=>counts.set(s.patient_id,Number(s.sessions)));
+        }
+        renderPartner(body,p,d||{},refs,counts);
+      }catch{
+        if(!valid()) return;
+        body.innerHTML=`<p class="error">${t('care.loadError')}</p><button class="btn ghost">${t('outbox.retry')}</button>`;
+        body.querySelector('button').onclick=load;
+      }
+    }
+    load();
+  });
+}
+
+function renderPartner(body,p,d,refs,counts){
+  if(!isFounder()) return;
+  const statuses=['new','assigned','closed','declined'];
+  const facts=[['pt.f.contact',d.contact_person],['pt.f.phone',d.phone||p.phone],['pt.f.email',d.email],
+    ['ref.f.address',[govName(d.governorate),d.address].filter(Boolean).join(' · ')],['pt.f.notes',d.notes]];
+  const months=Array.from({length:6},(_,i)=>shiftMonth(today().slice(0,7),i-5));
+  const dates=refs.map(r=>new Date(r.created_at).toLocaleDateString('sv-SE',{timeZone:'Africa/Cairo'}));
+  const activity=months.map(ym=>dates.filter(date=>date.startsWith(ym)).length);
+  const metric=(label,n)=>`<div><strong>${n}</strong><span>${label}</span></div>`;
+  body.innerHTML=`<div class="partner-intro"><span class="avatar">${esc(initials(p.full_name))}</span>
+    <div><h3 dir="auto">${esc(p.full_name)}</h3><span class="muted small">${t('pt.k.'+(d.kind||'doctor'))} · <bdi>@${esc(p.username)}</bdi>
+    ${d.organization?` · <bdi>${esc(d.organization)}</bdi>`:''} ${p.active?'':t('doctors.inactive')}</span></div></div>
+    <dl class="kv">${facts.filter(([,v])=>v).map(([k,v])=>`<dt>${t(k)}</dt><dd><bdi>${esc(v)}</bdi></dd>`).join('')}</dl>
+    <div class="partner-totals">${metric(t('partner.total'),refs.length)}${metric(t('ref.sessions'),[...counts.values()].reduce((a,b)=>a+b,0))}
+    ${statuses.map(s=>metric(t('ref.fs.'+s),refs.filter(r=>r.status===s).length)).join('')}</div>
+    <p class="muted small">${t('partner.explain')}</p>
+    <h3>${t('partner.months')}</h3>
+    <div class="partner-months">${months.map((ym,i)=>`<div><b>${activity[i]}</b><i style="--bar:${activity[i]/Math.max(1,...activity)}"></i><span>${toUTC(ym+'-01').toLocaleDateString(locale(),{month:'short',timeZone:'UTC'})}</span></div>`).join('')}</div>
+    <h3>${t('partner.history')}</h3>
+    <div class="partner-tools"><input type="search" autocomplete="off" placeholder="${t('partner.search')}" aria-label="${t('partner.search')}">
+    <select aria-label="${t('ref.fTitle')}"><option value="">${t('ref.filter.all')}</option>${statuses.map(s=>`<option value="${s}">${t('ref.fs.'+s)}</option>`).join('')}</select></div>
+    <div data-partner-history></div>`;
+  const list=body.querySelector('[data-partner-history]'), input=body.querySelector('input'), filter=body.querySelector('select');
+  const draw=()=>{
+    const term=nameKey(input.value);
+    list.innerHTML=refs.map((r,i)=>{
+      if((filter.value && r.status!==filter.value) || !nameKey([r.patient_name,r.phone,r.doctor?.full_name].join(' ')).includes(term)) return '';
+      return `<article class="partner-entry"><div><button class="link" type="button" ${r.patient_id?`data-linked-patient="${r.patient_id}"`:`data-facts="${i}"`}><bdi>${esc(r.patient_name)}</bdi></button>${refPill(founderRefStatus(r))}</div>
+        <p class="muted small">${fmtDate(dates[i])}${r.doctor?' · <bdi>'+esc(r.doctor.full_name)+'</bdi>':''}
+        ${r.patient_id?' · '+t('ref.sessions')+' '+(counts.get(r.patient_id)||0):''}</p>
+        <div><button class="link" data-facts="${i}">${t('partner.details')}</button>
+        ${r.patient_id?`<button class="btn sm ghost" data-linked-patient="${r.patient_id}">${t('care.profile')}</button>`:''}</div></article>`;
+    }).join('')||`<p class="muted">${t('partner.empty')}</p>`;
+    wirePartnerLinks(list);
+    list.querySelectorAll('[data-facts]').forEach(b=>b.onclick=()=>{
+      if(!isFounder()) return;
+      const r=refs[Number(b.dataset.facts)];
+      modal(`${dailyTitle('partner.details')}<h3 dir="auto">${esc(r.patient_name)}</h3>${referralFacts(r)}
+        ${r.pdf_path?`<button class="btn ghost sm" data-report>${t('ref.openPdf')}</button>`:''}`,m=>{
+        m.classList.add('ref-card');
+        const pdf=m.querySelector('[data-report]');
+        if(pdf) pdf.onclick=()=>openPdf(r.pdf_path);
+      });
+    });
+  };
+  input.oninput=filter.onchange=draw;
+  draw();
 }

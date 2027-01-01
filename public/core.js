@@ -624,6 +624,19 @@ function enhanceDates(root) {
 new MutationObserver(list => { const roots = new Set(); for (const m of list) for (const n of m.addedNodes) if (n.nodeType === 1 && !n.classList?.contains('date-wrap')) roots.add(n.parentElement || n); roots.forEach(r => { linkLabels(r); enhanceDates(r); }); })
   .observe(document.body, { childList: true, subtree: true });
 
+// Keep native profile buttons as keyboard targets and leave secondary actions independent.
+function profileSurface(target, selector) {
+  const surface = target.closest(selector);
+  if (!surface || surface.hasAttribute('data-profile-surface')) return;
+  surface.setAttribute('data-profile-surface', '');
+  surface.addEventListener('click', event => {
+    if (event.defaultPrevented || event.target.closest('a,button,input,select,textarea,label,summary,[role="button"]')) return;
+    const selection = window.getSelection();
+    if (selection && !selection.isCollapsed && selection.containsNode(surface, true)) return;
+    target.click();
+  });
+}
+
 // ---------- dialogs ----------
 // A dialog on top of the page. Escape or a click outside closes only the top-most one;
 // Tab stays inside it; focus goes back to where it was when it closes.

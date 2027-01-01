@@ -5,6 +5,10 @@
 
 const STRINGS = {
   en: {
+    'partner.view':'Partner profile', 'partner.source':'Referred by', 'partner.total':'Referrals',
+    'partner.explain':'All sessions for linked patients. Each patient counts once in the total.',
+    'partner.months':'Referrals over six months', 'partner.history':'Referral history',
+    'partner.search':'Patient, phone or doctor', 'partner.details':'Referral details', 'partner.empty':'No matching referrals.',
     'batch.open': 'Import Excel',
     'batch.title': 'Import sessions',
     'batch.download': 'Download template',
@@ -906,6 +910,10 @@ const STRINGS = {
   },
 
   ar: {
+    'partner.view':'ملف الشريك', 'partner.source':'جهة الإحالة', 'partner.total':'الإحالات',
+    'partner.explain':'جميع جلسات المرضى المرتبطين بالإحالات. تُحتسب جلسات كل مريض مرة واحدة في الإجمالي.',
+    'partner.months':'الإحالات خلال ستة أشهر', 'partner.history':'سجل الإحالات',
+    'partner.search':'المريض أو الهاتف أو الطبيب', 'partner.details':'تفاصيل الإحالة', 'partner.empty':'لا توجد إحالات مطابقة.',
     'batch.open': 'استيراد Excel',
     'batch.title': 'استيراد الجلسات',
     'batch.download': 'تنزيل النموذج',

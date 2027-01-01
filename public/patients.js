@@ -31,7 +31,10 @@ async function patientsPage(main) {
         <td class="c-edit"><button type="button" class="btn ghost sm" data-p="${p.id}">${t('common.edit')}</button></td></tr>`).join('')}</tbody></table></div>
       ${rows.length > 300 ? `<p class="muted small" style="padding:8px">${t('pat.more', { n: rows.length - 300 })}</p>` : ''}</div>`
       : `<div class="card">${emptyHtml(q ? 'search' : 'list', t(q ? 'sessions.noMatch' : 'pat.none'))}</div>`;
-    main.querySelectorAll('[data-patient]').forEach(b => b.onclick = () => patientProfile(Number(b.dataset.patient)));
+    main.querySelectorAll('[data-patient]').forEach(b => {
+      b.onclick = () => patientProfile(Number(b.dataset.patient));
+      profileSurface(b, 'tr');
+    });
     main.querySelectorAll('[data-p]').forEach(b => b.onclick = () => patientModal(patients.find(p => p.id == b.dataset.p), stats.get(+b.dataset.p), patients, load));
   };
   const load = async () => {

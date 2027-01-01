@@ -110,7 +110,7 @@ async function careRead(patientId, owner) {
     linked('appointments','id,session_id,appt_date,appt_time,status,visit_stage,location,notes,doctor:profiles!appointments_doctor_id_fkey(full_name)','appt_date',true),
     linked('patient_care','*','due_date',true).catch(() => null),
     founder ? linked('patient_requests','id,created_at,address','created_at') : [],
-    founder ? linked('referrals','id,created_at,address,partner:profiles!referrals_partner_id_fkey(full_name)','created_at') : [],
+    founder ? linked('referrals','id,partner_id,created_at,address,partner:profiles!referrals_partner_id_fkey(full_name)','created_at') : [],
     founder ? listTreaters() : [owner],
   ]);
   if (!patient || patient.id !== patientId) throw Error(t('care.loadError'));
@@ -124,6 +124,7 @@ function patientProfile(patientId, initial = 'plan', focusId = '') {
   let tab = initial, sequence = 0;
   modal(`${dailyTitle('care.profile')}<div data-care-body></div>`, (m, close) => {
     m.classList.add('care-profile');
+    if (founder) m.dataset.linkedProfile = patientId;
     m.setAttribute('aria-label', t('care.profile'));
     const body = m.querySelector('[data-care-body]');
     const valid = () => m.isConnected && state.user === owner;
@@ -153,6 +154,7 @@ function patientProfile(patientId, initial = 'plan', focusId = '') {
         </div>
         <dl class="kv care-contact"><dt>${t('patient.phone')}</dt><dd>${p.phone ? `<a href="tel:${esc(p.phone)}" dir="ltr">${esc(p.phone)}</a>` : '—'}</dd>
         ${p.notes && founder ? `<dt>${t('form.notes')}</dt><dd dir="auto">${esc(p.notes)}</dd>` : ''}
+        ${founder && referrals.some(r=>r.partner_id) ? `<dt>${t('partner.source')}</dt><dd>${[...new Map(referrals.filter(r=>r.partner_id).map(r=>[r.partner_id,partnerLink(r.partner_id,r.partner?.full_name || t('partner.view'))])).values()].join(' · ')}</dd>` : ''}
         ${team.length ? `<dt>${t('pat.doctors')}</dt><dd>${team.map(x=>`<bdi>${esc(x)}</bdi>`).join(' · ')}</dd>` : ''}</dl>
         <div class="care-metrics">
           ${metric(founder ? 'pat.sessions' : 'portal.mine',sessions.length)}
@@ -163,6 +165,7 @@ function patientProfile(patientId, initial = 'plan', focusId = '') {
           `<button type="button" data-care-tab="${k}">${t('care.'+k+'Tab')}</button>`).join('')}</div>
         <div class="care-content"></div>
         ${founder ? `<div class="actions"><button class="btn ghost" data-care-book>${icon('cal')} ${t('sched.bookTitle')}</button></div>` : ''}`;
+      if (founder) wirePartnerLinks(body);
       const panel = body.querySelector('.care-content');
       const changed = () => {
         if (!valid()) return;
