@@ -1,5 +1,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.118.0';
 
+import { validWorkbook } from './workbook.ts';
+const excel='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const limit = 5 * 1024 * 1024;
 const magic: Record<string,number[]> = {
   'application/pdf':[37,80,68,70,45],
@@ -56,7 +58,9 @@ export async function documents(req: Request, admin: SupabaseClient,
         !title.trim() || title.length>100 || /[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(title)) return fail(400);
     const sig=magic[file.type];
     const head=new Uint8Array(await file.slice(0,8).arrayBuffer());
-    if (!Array.isArray(sig) || !sig.every((b,i)=>head[i]===b)) return fail(415);
+    if (file.type===excel) {
+      if (!/\.xlsx$/i.test(file.name) || !validWorkbook(new Uint8Array(await file.arrayBuffer()))) return fail(415);
+    } else if (!Array.isArray(sig) || !sig.every((b,i)=>head[i]===b)) return fail(415);
     const patient=await user.from('patients').select('id').eq('id',pid).maybeSingle();
     if (patient.error) return fail(503);
     if (!patient.data) return fail(403);

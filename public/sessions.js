@@ -342,7 +342,7 @@ async function sessionsPage(main) {
   main.innerHTML = `
     <div class="head">
       <div><h1>${t('sessions.title')}</h1><p class="muted">${t('sessions.sub')}</p></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="add">${t('sessions.add')}</button><button class="btn" id="excel" disabled>${t('sessions.excel')}</button></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="add">${t('sessions.add')}</button><button class="btn ghost" id="batch">${t('batch.open')}</button><button class="btn" id="excel" disabled>${t('sessions.excel')}</button></div>
     </div>
     <details class="compact-tools totals" ${innerWidth > 760 ? 'open' : ''}><summary>${t('ux.stats')}</summary><div class="stats" id="stats"></div></details>
     <div class="toolbar session-search">
@@ -365,6 +365,7 @@ async function sessionsPage(main) {
   const filters = () => ({ q: f('q').value, doctorId: f('doc').value || null, from: f('from').value, to: f('to').value });
   // Export exactly the visible filter result, synchronously within the user's click.
   const excel = f('excel');
+  f('batch').onclick = () => openSessionImport(load);
   let loadNo = 0;
   const load = async () => {
     const mine = ++loadNo;

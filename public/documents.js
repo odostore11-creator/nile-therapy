@@ -23,11 +23,12 @@ function patientDocuments(slot, pid, owner) {
   const founder = owner.role === 'admin';
   const valid = () => slot.isConnected && state.user === owner;
   if (!valid() || !(founder || owner.role === 'doctor')) return;
-  const types = {'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png'};
+  const excel='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  const types = {[excel]:'xlsx','application/pdf':'pdf','image/jpeg':'jpg','image/png':'png'};
   const size = n => n < 1048576 ? Math.ceil(n/1024)+' '+t('docs.kb') : (n/1048576).toFixed(1)+' '+t('docs.mb');
   let archived = false, busy = false;
   slot.innerHTML = `<div class="care-section"><h3>${t('docs.title')}</h3>
-    <input type="file" hidden accept="application/pdf,image/png,image/jpeg">
+    <input type="file" hidden accept="application/pdf,image/png,image/jpeg,.xlsx,${excel}">
     <button class="btn sm" data-file-add>${icon('plus')} ${t('docs.add')}</button></div>
     <p class="small muted">${t('docs.help')}</p>
     <div data-file-form></div><div role="alert" class="error"></div>
@@ -95,11 +96,13 @@ function patientDocuments(slot, pid, owner) {
   filters.forEach((b,i) => b.onclick = () => run(() => { archived = Boolean(i); return refresh(); }));
   slot.querySelector('[data-file-add]').onclick = () => { input.value = ''; input.click(); };
   input.onchange = () => {
-    const file = input.files[0];
+    let file = input.files[0];
     if (!file || busy || !valid()) return;
     form.replaceChildren();
     alert.textContent = '';
-    if (!Object.hasOwn(types,file.type) || !file.size || file.size>5242880) {
+    if (/\.xlsx$/i.test(file.name) && ['', 'application/octet-stream','application/zip'].includes(file.type))
+      file = new File([file],file.name,{type:excel});
+    if ((file.type===excel && !/\.xlsx$/i.test(file.name)) || !Object.hasOwn(types,file.type) || !file.size || file.size>5242880) {
       alert.textContent = t('docs.invalid'); return;
     }
     form.innerHTML = `<form><label>${t('docs.name')}<input required maxlength="100" dir="auto"></label>

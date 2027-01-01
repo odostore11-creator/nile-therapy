@@ -64,4 +64,14 @@ Deno.test('Patient document authorization, validation, storage failure and downl
   failed=true;
   await request(503,'upload',good);
   if(uploaded!==2 || downloads!==1 || removed!==1) throw Error('Transfer counts '+[uploaded,downloads,removed]);
+  failed=false;
+  const type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  await request(415,'upload',new File(['PK\x03\x04invalid'],'test.xlsx',{type}));
+  await request(415,'upload',new File(['PK'],'test.xlsm',{type}));
+  // Run with --allow-read on a local demo workbook when checking a template round trip.
+  for(const path of Deno.args){
+    const file=new File([await Deno.readFile(path)],'مصنف.xlsx',{type});
+    await request(403,'upload',file,8);
+    await request(200,'upload',file);
+  }
 });

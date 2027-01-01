@@ -328,5 +328,13 @@ const excelExport = (() => {
     download('nile-therapy-report-' + ym, [monthly, detail(sessions, false)]);
   }
 
-  return { sessions: rows => download('nile-therapy-sessions-' + today(), [detail(rows, true)]), report };
+  function template(headers, types, help) {
+    const widths = [31,30,24,19,19,29,17,17,19,38,22];
+    const rows = Array.from({length:200},()=>headers.map(()=>''));
+    const sheetXml = worksheet({headers,widths,formats:[0,0,2,3,0,0,0,0,0,0,0],rows},false)
+      .replace(printSettings, '<dataValidations count="1"><dataValidation type="list" showErrorMessage="1" sqref="E2:E201"><formula1>"'+xml(types.join(','))+'"</formula1></dataValidation></dataValidations>'+printSettings);
+    download('Nile-Sessions-'+LANG,[{name:t('sessions.title'),sheetXml},
+      {name:t('batch.guide'),headers:[t('batch.guide')],formats:[0],widths:[112],rows:help.map(line=>[line])}]);
+  }
+  return { template, sessions: rows => download('nile-therapy-sessions-' + today(), [detail(rows, true)]), report };
 })();
