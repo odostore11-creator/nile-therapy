@@ -49,7 +49,7 @@ const monthName = ym => new Date(ym + '-01T00:00:00Z').toLocaleDateString(locale
 async function activityPage(main) {
   main.innerHTML = `<div class="head"><div><h1>${t('act.title')}</h1><p class="muted">${t('act.sub')}</p></div></div><div id="act">${skeleton('table', 4)}</div>`;
   let rows;
-  try { rows = check(await sb.rpc('doctor_activity')); } catch (x) { main.querySelector('#act').innerHTML = `<p class="error">${esc(x.message)}</p>`; return; }
+  try { rows = check(await sb.rpc('clinical_activity')); } catch (x) { main.querySelector('#act').innerHTML = `<p class="error">${esc(x.message)}</p>`; return; }
   const flags = d => {
     const f = [];
     const seenDays = d.last_seen ? (Date.now() - new Date(d.last_seen)) / 864e5 : null;
@@ -67,13 +67,13 @@ async function activityPage(main) {
     <div class="card"><div class="table-wrap cards"><table>
       <thead><tr><th>${t('th.doctor')}</th><th>${t('act.th.seen')}</th><th>${t('act.th.days')}</th><th>${t('act.th.sessions')}</th><th>${t('act.th.delay')}</th><th>${t('act.th.flags')}</th><th></th></tr></thead>
       <tbody>${list.map(d => `<tr>
-        <td class="c-main"><b dir="auto">${esc(d.full_name)}</b></td>
+        <td class="c-main"><b dir="auto">${esc(d.full_name)}</b> ${founderBadge(d)}</td>
         <td data-l="${esc(t('act.th.seen'))}">${ago(d.last_seen || d.last_sign_in)}</td>
         <td data-l="${esc(t('act.th.days'))}"><bdi dir="ltr">${d.active_days_30d} / 30</bdi></td>
         <td data-l="${esc(t('act.th.sessions'))}">${t('act.sessions', { w: d.sessions_7d, m: d.sessions_30d })}</td>
         <td data-l="${esc(t('act.th.delay'))}">${d.avg_delay_days == null ? '—' : t('act.delay', { n: d.avg_delay_days })}</td>
         <td data-l="${esc(t('act.th.flags'))}">${flags(d).map(([c, l]) => `<span class="act-flag ${c}">${esc(l)}</span>`).join(' ') || `<span class="act-flag ok">${t('act.f.ok')}</span>`}</td>
-        <td><button type="button" class="btn ghost sm" data-remind="${d.id}">${t('act.remind')}</button></td></tr>`).join('')}</tbody></table></div></div>
+        <td>${d.id === state.user.id ? '' : `<button type="button" class="btn ghost sm" data-remind="${d.id}">${t('act.remind')}</button>`}</td></tr>`).join('')}</tbody></table></div></div>
     ${off.length ? `<p class="muted small" style="margin-top:12px">${t('act.off', { n: off.length })}</p>` : ''}
     <p class="muted small">${t('act.note')}</p>`;
   main.querySelectorAll('[data-remind]').forEach(b => b.onclick = () => { const d = rows.find(x => x.id === b.dataset.remind); remindDoctor(d, daysSince(d), b); });
