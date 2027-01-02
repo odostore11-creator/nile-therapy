@@ -68,10 +68,7 @@ async function deleteAppointment(id) {
 async function completeAppointment(a, b) {
   const s = sessionPayload(b);
   const owner = state.user.id;
-  const response = await sb.rpc('complete_appointment', {
-    appt_id: a.id, p_patient_name: s.patient_name, p_location: s.location, p_session_date: s.session_date,
-    p_session_time: s.session_time, p_session_type: s.session_type, p_duration_min: s.duration_min, p_notes: s.notes, p_location_url: s.location_url || '',
-  });
+  const response = await sb.rpc('log_session_visit',{entry:s,visit:a.id,attachment:b.attachment||null});
   // Check the untranslated server response. A cancellation is not a successful retry.
   if (owner !== state.user?.id) throw new Error(t('err.login'));
   if (response.error?.message === 'This visit is already closed') {
@@ -116,14 +113,12 @@ function markDoneModal(a, onDone) {
   const owner = state.user.id;
   if (completionQueued(a.id)) return toast(t('today.waiting'));
   if (futureVisit(a)) return toast(t('ux.future'));
-  const values = { ...a, session_date: a.appt_date, session_time: a.appt_time };
-  const needLink = state.user.role === 'doctor' && a.session_type !== 'Online' && !/^https:\/\//i.test(a.location_url || '');
-  const openMore = needLink || !String(a.location || '').trim();
+  const values = { ...a, session_type:a.session_type||'Home visit', session_date: a.appt_date, session_time: a.appt_time };
+  const openMore = !String(a.location || '').trim();
   const when = fmtDay(values.session_date, { weekday: 'long', day: 'numeric', month: 'long' }) + (values.session_time ? ` · <bdi dir="ltr">${esc(values.session_time)}</bdi>` : '');
   modal(`<h2>${t('sched.doneTitle')}</h2>
     <div class="done-sum"><b dir="auto">${esc(a.patient_name)}</b><span>${when}</span>${a.location ? `<span class="muted" dir="auto">${esc(a.location)}</span>` : ''}</div>
-    <p class="muted small">${t(needLink ? 'sched.doneNeedLink' : 'sched.doneQuick')}</p>
-    <form><details class="done-more" ${openMore ? 'open' : ''}><summary>${t('sched.doneMore')}</summary>${sessionFormHtml(values)}</details>
+    <form>${captureFields(values.session_type)}<details class="done-more" ${openMore ? 'open' : ''}><summary>${t('sched.doneMore')}</summary>${sessionFormHtml(values)}</details>
       <div class="error" role="alert"></div>
       <div class="actions"><button type="button" class="btn ghost" data-close>${t('common.cancel')}</button><button class="btn">${icon('check')} ${t('sched.doneBtn')}</button></div></form>`, (m, close) => {
     const form = m.querySelector('form'), more = form.querySelector('.done-more');
@@ -131,12 +126,13 @@ function markDoneModal(a, onDone) {
     form.elements.patient_name.removeAttribute('role');
     form.elements.patient_name.removeAttribute('aria-expanded');
     form.elements.patient_name.removeAttribute('aria-autocomplete');
-    wireTypePick(form); wireDraft(form, 'done-' + a.id, {skip:['patient_name','patient_id','session_type']});
+    wireTypePick(form); wireDraft(form, 'done-' + a.id, {skip:['patient_name','patient_id','session_type','location_url']}); wireCapture(form);
     form.querySelector('.patient-more').hidden = true;
     form.addEventListener('invalid', () => { more.open = true; }, true); // a required box is empty: show it
     onSubmit(form, async () => {
       const b = formData(form);
-      try { sessionPayload(b); } catch (e) { more.open = true; throw e; }
+      if(!b.location?.trim())more.open=true;
+      await form.capture(b);
       if (completionQueued(a.id)) throw new Error(t('today.waiting'));
       if (nameKey(b.patient_name) !== nameKey(a.patient_name)) throw new Error(t('sched.samePatient'));
       try { await completeAppointment(a, b); toast(t('sched.logged')); }

@@ -97,6 +97,7 @@ async function techControlCenter(main) {
       <button class="btn ghost sm" type="button">${t('notes.refresh')}</button></header>
     <div class="tc-metrics">${['notes','errors','usage'].map((key,i)=>`<a class="card" href="#/${key}">
       <span>${t(['tc.open','tabs.errors','tc.hits'][i])}</span><strong>…</strong><small></small></a>`).join('')}</div>
+    <section class="card" data-capture-rule></section>
     <div class="tc-body">
       <section class="card"><div class="tc-head"><h2>${t('tc.queue')}</h2><a href="#/notes">${t('tc.all')}</a></div>
         <p class="small muted">${t('tc.order')}</p><div class="tc-list">${skeleton('rows',3)}</div></section>
@@ -105,6 +106,7 @@ async function techControlCenter(main) {
         <details><summary>${t('tc.recovery')}</summary><p>${t('tc.guide')}</p></details></section>
     </div></div>`;
   const panel = main.querySelector('.tc');
+  sessionRulePanel(panel.querySelector('[data-capture-rule]'));
   panel.querySelector('.tc-metrics a').onclick = () => { state.tnFilter = 'open'; };
   panel.querySelector('.tc-body .tc-head a').onclick = () => { state.tnFilter = 'all'; };
   const current = () => panel.isConnected && owner === state.user && isTech();

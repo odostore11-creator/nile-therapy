@@ -39,6 +39,9 @@ function wireLangButtons() {
 // ---------- data layer (Supabase) ----------
 function friendly(e) {
   const m = e?.message || String(e);
+  if (m==='SESSION_FILE_REQUIRED')return t('capture.missing');
+  if (m==='SESSION_FILE_INVALID')return t('capture.failed');
+  if (m==='SESSION_GPS_REQUIRED')return t('capture.need');
   if (/JWT expired|not authenticated|invalid claim|session.*missing/i.test(m)) return t('err.login');
   if (/row-level security|permission denied/i.test(m)) return t('err.notAllowed');
   if (/violates check constraint/i.test(m)) return t('err.invalid');
@@ -180,9 +183,8 @@ async function addSession(b, doctorId) {
   b.patient_id = s.patient_id;
   const row = { ...s, doctor_id: doctorId, client_ref: b.client_ref || newRef() };
   // Founder fees and the visit commit together. Replaying the same form is idempotent.
-  const result = isFounder()
-    ? await sb.rpc('record_founder_session', { entry: row, price_input: feeNum(b.fee_price), commission_input: feeNum(b.fee_commission) })
-    : await sb.from('sessions').insert(row).select('id').maybeSingle();
+  const result = await sb.rpc('log_session_visit',{entry:row,attachment:b.attachment||null,
+    ...(isFounder()?{price_input:feeNum(b.fee_price),commission_input:feeNum(b.fee_commission)}:{})});
   if (state.user?.id !== owner) throw new Error(t('err.login'));
   let { data, error } = result;
   if (!isFounder() && error?.code === '23505') {

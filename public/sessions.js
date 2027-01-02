@@ -11,7 +11,8 @@ function wireSessionDraft(form, key) {
   const ref = document.createElement('input');
   ref.type = 'hidden'; ref.name = 'client_ref'; ref.value = newRef(); form.append(ref);
   wireTypePick(form);
-  wireDraft(form, key);
+  wireDraft(form, key, {skip:['location_url','session_type']});
+  wireCapture(form);
   form.addEventListener('reset', () => { ref.value = newRef(); });
 }
 function sessionFormHtml(s = {}, { doctors, future = false, fees = false } = {}) {
@@ -21,10 +22,10 @@ function sessionFormHtml(s = {}, { doctors, future = false, fees = false } = {})
     ${patientFieldHtml(s)}
     <input type="hidden" name="session_type" value="${esc(type)}">
     <div class="field"><label>${t('form.where')}</label><input name="location" dir="auto" required value="${esc(s.location)}" placeholder="${esc(t('form.where.ph'))}"></div>
-    <div class="field map-link-field"><label>${t('form.mapLink')} <span class="muted map-link-opt">${t(state.user?.role === 'doctor' && type !== 'Online' ? 'form.mapLink.req' : 'form.optional')}</span></label>
+    ${future?`<div class="field map-link-field"><label>${t('form.mapLink')} <span class="muted map-link-opt">${t(state.user?.role === 'doctor' && type !== 'Online' ? 'form.mapLink.req' : 'form.optional')}</span></label>
       <div class="search-row"><input name="location_url" type="url" dir="ltr" inputmode="url" autocomplete="off" value="${esc(s.location_url)}" placeholder="https://maps.app.goo.gl/…">
         <button type="button" class="btn ghost here-btn" data-here>${icon('pin')} ${t('form.useHere')}</button></div>
-      <p class="muted small">${t('form.mapLink.help')}</p></div>
+      <p class="muted small">${t('form.mapLink.help')}</p></div>`:!s.id?captureFields(type):''}
     <div class="grid3">
       <div class="field"><label>${t('form.date')}</label><input name="session_date" type="date" required value="${esc(s.session_date || today())}" ${future ? '' : `max="${today()}"`}></div>
       <div class="field"><label>${t('form.time')}</label><input name="session_time" type="time" value="${esc(s.session_time || (s.id || future ? '' : nowTime()))}"></div>
@@ -157,10 +158,10 @@ function wireMapLink(root) {
   };
 }
 function editSessionModal(s, onDone) {
-  modal(`<h2>${t('edit.title')}</h2><form>${sessionFormHtml(s, { fees: true })}<div class="error" role="alert"></div>
+  modal(`<h2>${t('edit.title')}</h2><form>${sessionFormHtml(s, { fees: true })}${mapLinkHtml(s.location_url)}<div data-saved-file></div><div class="error" role="alert"></div>
     <div class="actions">${isFounder() ? `<button type="button" class="btn danger" data-del>${t('common.delete')}</button>` : `<span class="muted small">${t('edit.askFounder')}</span>`}<span style="flex:1"></span><button type="button" class="btn ghost" data-close>${t('common.cancel')}</button><button class="btn">${t('common.save')}</button></div></form>`,
   (m, close) => {
-    const f = m.querySelector('form'); wireTypePick(f);
+    const f = m.querySelector('form'); wireTypePick(f); savedAttachment(f,s.id);
     onSubmit(f, async () => { await updateSession(s.id, formData(f)); close(); toast(t('edit.updated')); onDone(); });
     const del = m.querySelector('[data-del]');
     if (del) del.onclick = async () => { // only founders delete sessions (the price and commission go with them)
@@ -310,7 +311,7 @@ async function doctorPortal(main) {
 
   onSubmit(form, async () => {
     const b = formData(form);
-    sessionPayload(b); // check the form first (shows what's missing)
+    await form.capture(b);
     try {
       const r = await addSession(b, u.id);
       toast(t(r.linkedVisit ? 'portal.thanksLinked' : 'portal.thanks'));
@@ -430,6 +431,7 @@ function addSessionModal(doctors, load) {
     onSubmit(form, async () => {
       const b = formData(form);
       if (state.user?.id !== owner) throw new Error(t('err.login'));
+      await form.capture(b);
       const r = await addSession(b, b.doctor_id);
       if (state.user?.id !== owner) return;
       clearDraft('add-session'); close(); toast(t(r.linkedVisit ? 'sessions.addedLinked' : 'sessions.added')); load();
