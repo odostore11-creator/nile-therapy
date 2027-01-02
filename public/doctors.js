@@ -105,6 +105,7 @@ async function doctorProfile(main, id) {
             <dt>${t('profile.joined')}</dt><dd>${fmtDate(d.created_at.slice(0, 10))}</dd>
             <dt>${t('profile.last')}</dt><dd>${fmtDate(d.stats.last_session)}</dd>
           </dl>
+          <div data-doctor-zones></div>
           ${d.bio ? `<p dir="auto" style="margin-top:16px">${esc(d.bio)}</p>` : ''}
         </aside>
         <div>
@@ -121,6 +122,7 @@ async function doctorProfile(main, id) {
         </div>
       </div>`;
     main.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => editSessionModal(sessions.find(s => s.id == b.dataset.edit), load));
+    if(isFounder()) doctorZones(main.querySelector('[data-doctor-zones]'),d);
     const ah = main.querySelector('#allhist'); if (ah) ah.onclick = () => { allHistory = true; ah.disabled = true; load(); };
     if (canEdit) main.querySelector('#edit').onclick = () => modal(`<h2>${t('profile.edit')}</h2><form>${doctorFormHtml(d)}
         ${founder ? '' : `<label style="display:flex;gap:8px;align-items:center;margin-bottom:14px"><input type="checkbox" name="active" ${d.active ? 'checked' : ''} style="width:auto"> ${t('profile.active')}</label>`}

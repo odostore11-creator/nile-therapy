@@ -1,5 +1,5 @@
 -- Local compatibility fixture for the hosted zone columns and booking behavior.
-create table public.coverage_zones(code text primary key);
+create table public.coverage_zones(code text primary key,shape jsonb,sort integer);
 alter table public.appointments add column zone_code text references public.coverage_zones(code);
 alter table public.patient_requests add column zone_code text references public.coverage_zones(code);
 CREATE OR REPLACE FUNCTION private.book_request(r patient_requests, doc uuid)

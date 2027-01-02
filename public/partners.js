@@ -488,14 +488,29 @@ function renderPartner(body,p,d,refs,counts){
     <h3>${t('partner.months')}</h3>
     <div class="partner-months">${months.map((ym,i)=>`<div><b>${activity[i]}</b><i style="--bar:${activity[i]/Math.max(1,...activity)}"></i><span>${toUTC(ym+'-01').toLocaleDateString(locale(),{month:'short',timeZone:'UTC'})}</span></div>`).join('')}</div>
     <h3>${t('partner.history')}</h3>
+    <button class="btn ghost sm" data-partner-export>${t('pt.export')}</button>
+    <p class="muted small">${t('pt.scope')}</p>
     <div class="partner-tools"><input type="search" autocomplete="off" placeholder="${t('partner.search')}" aria-label="${t('partner.search')}">
     <select aria-label="${t('ref.fTitle')}"><option value="">${t('ref.filter.all')}</option>${statuses.map(s=>`<option value="${s}">${t('ref.fs.'+s)}</option>`).join('')}</select></div>
     <div data-partner-history></div>`;
+  const exportBtn=body.querySelector('[data-partner-export]');
+  exportBtn.onclick=async()=>{
+    const owner=state.user;
+    if(!isFounder() || exportBtn.disabled) return;
+    exportBtn.disabled=true;
+    try {
+      const rows=await partnerSessions(p.id,owner);
+      if(!body.isConnected || owner!==state.user) return;
+      if(!rows.length) return toast(t('sessions.noMatch'));
+      excelExport.partner(rows);
+    } catch { toast(t('excel.error')); }
+    finally {exportBtn.disabled=false;}
+  };
   const list=body.querySelector('[data-partner-history]'), input=body.querySelector('input'), filter=body.querySelector('select');
   const draw=()=>{
-    const term=nameKey(input.value);
+    const term=dailyKey(input.value);
     list.innerHTML=refs.map((r,i)=>{
-      if((filter.value && r.status!==filter.value) || !nameKey([r.patient_name,r.phone,r.doctor?.full_name].join(' ')).includes(term)) return '';
+      if((filter.value && r.status!==filter.value) || !dailyMatch(term,r.patient_name,r.phone,r.doctor?.full_name)) return '';
       return `<article class="partner-entry"><div><button class="link" type="button" ${r.patient_id?`data-linked-patient="${r.patient_id}"`:`data-facts="${i}"`}><bdi>${esc(r.patient_name)}</bdi></button>${refPill(founderRefStatus(r))}</div>
         <p class="muted small">${fmtDate(dates[i])}${r.doctor?' · <bdi>'+esc(r.doctor.full_name)+'</bdi>':''}
         ${r.patient_id?' · '+t('ref.sessions')+' '+(counts.get(r.patient_id)||0):''}</p>
@@ -516,4 +531,25 @@ function renderPartner(body,p,d,refs,counts){
   };
   input.oninput=filter.onchange=draw;
   draw();
+}
+
+// Sessions do not carry a referral ID. Shared patients are deliberately excluded.
+async function partnerSessions(partner,owner){
+  if(!isFounder() || state.user!==owner) throw Error();
+  const refs=await allPages(()=>sb.from('referrals').select('id,patient_id,partner_id,created_at').order('id'));
+  const start=new Map(), excluded=new Set();
+  for(const r of refs){
+    if(!r.patient_id) continue;
+    if(r.partner_id!==partner){excluded.add(r.patient_id);continue;}
+    const day=new Date(r.created_at).toLocaleDateString('sv-SE',{timeZone:'Africa/Cairo'});
+    if(!start.has(r.patient_id)||day<start.get(r.patient_id)) start.set(r.patient_id,day);
+  }
+  const ids=[...start.keys()].filter(id=>!excluded.has(id)),out=[];
+  for(let i=0;i<ids.length;i+=80){
+    if(state.user!==owner) throw Error();
+    const rows=await allPages(()=>sb.from('sessions').select('*, doctor:profiles!sessions_doctor_id_fkey(full_name,username), fee:session_fees(price,commission)')
+      .in('patient_id',ids.slice(i,i+80)).order('id'));
+    for(const s of rows) if(s.session_date>=start.get(s.patient_id))out.push(normalizeSession(s));
+  }
+  return out.sort((a,b)=>b.session_date.localeCompare(a.session_date)||b.id-a.id);
 }

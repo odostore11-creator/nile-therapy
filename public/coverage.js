@@ -50,29 +50,6 @@ function zoneFieldHtml(zones, selected) {
   return `<label>${zoneText('المنطقة', 'Area')}<select name="zone_code"><option value="">${zoneText('اختر المنطقة', 'Choose the area')}</option>${Object.entries(zonesByRegion(zones)).map(([region, list]) =>
     `<optgroup label="${esc(region)}">${list.map(z => `<option value="${esc(z.code)}" ${z.code === selected ? 'selected' : ''}>${esc(`${z.code} · ${z.name} (${z.areas})`)}</option>`).join('')}</optgroup>`).join('')}</select></label>`;
 }
-// Adds the zones to the map (with an on/off switch) and lists them; tapping one zooms to it.
-async function showZones(map, box) {
-  const zones = await loadZones();
-  if (!zones.length) return;
-  const group = L.layerGroup().addTo(map), shapes = new Map();
-  for (const z of zones) {
-    if (!z.shape) continue;
-    shapes.set(z.code, L.geoJSON({ type: 'MultiPolygon', coordinates: z.shape }, { style: { color: '#a67c00', weight: 1.5, fillColor: '#e0b84c', fillOpacity: 0.28 } })
-      .bindTooltip(`<b style="color:#7a5a00">${esc(z.code)}</b>`, { permanent: true, direction: 'center' })
-      .bindPopup(`<bdi>${esc(z.code + ' · ' + z.name)}</bdi><br><span dir="auto">${esc(z.areas)}</span>`).addTo(group));
-  }
-  L.control.layers(null, { [zoneText('المناطق', 'Zones')]: group }, { collapsed: false }).addTo(map);
-  box.innerHTML = `<h2 class="card-title">${zoneText('مناطق التغطية', 'Coverage zones')}</h2>${Object.entries(zonesByRegion(zones)).map(([region, list]) =>
-    `<details><summary dir="auto">${esc(region)} (${list.length})</summary>${list.map(z => `<p class="small" dir="rtl"><button type="button" class="link" data-zone="${esc(z.code)}">${esc(z.code + ' · ' + z.name)}</button><br><span class="muted">${esc(z.areas)}</span></p>`).join('')}</details>`).join('')}`;
-  box.querySelectorAll('[data-zone]').forEach(b => b.onclick = () => {
-    const s = shapes.get(b.dataset.zone);
-    if (!s) return;
-    if (!map.hasLayer(group)) group.addTo(map);
-    map.fitBounds(s.getBounds(), { maxZoom: 13 });
-    s.openPopup(s.getBounds().getCenter());
-  });
-}
-
 // ---------- data ----------
 // A doctor can have several areas. All of one doctor's areas share one color.
 const listAreas = async () => check(await sb.from('doctor_areas').select('id, doctor_id, name, coords, color').order('id'));
@@ -174,7 +151,7 @@ async function coveragePage(main) {
     <div class="cov-grid">
       <section class="card map-card"><div class="map-search"><input id="mapsearch" type="search" dir="auto" enterkeyhint="search" placeholder="${esc(t('cov.searchPlace'))}" aria-label="${esc(t('cov.searchPlace'))}"><div class="search-results" id="mapresults" role="listbox"></div></div><div class="drawbar" id="drawbar" hidden></div><div id="map" class="map" role="region" aria-label="${esc(t('cov.title'))}"></div>
         <div class="map-legend"><span><i class="check">✓</i>${t('cov.legend.done')}</span><span><i style="background:${REQ_COLORS.waiting}"></i>${t('cov.legend.waiting')}</span><span><i style="background:${REQ_COLORS.founders}"></i>${t('cov.legend.founders')}</span><span><i class="dot"></i>${t('map.legendLogged', { n: LOGGED_DAYS })}</span></div></section>
-      <aside class="card cov-side"><h2 class="card-title">${t('cov.areas')}</h2><p class="muted small">${t('cov.areasSub')}</p><div id="doclist"></div><div id="zonelist"></div></aside>
+      <aside class="card cov-side"><div id="zonelist"></div><h2 class="card-title">${t('cov.areas')}</h2><p class="muted small">${t('cov.areasSub')}</p><div id="doclist"></div></aside>
     </div>
     <section class="card cov-requests">
       <div class="seg" role="group" aria-label="${esc(t('cov.requests'))}">
@@ -189,7 +166,7 @@ async function coveragePage(main) {
   try {
     await loadLeaflet();
     map = makeMap($('map'));
-    showZones(map, $('zonelist'));
+
     wireAddressSearch($('mapsearch'), $('mapresults'), x => { map.setView([x.lat, x.lng], 15); $('mapsearch').blur(); });
     areaLayer = L.layerGroup().addTo(map);
     sessLayer = L.layerGroup().addTo(map);
@@ -201,6 +178,7 @@ async function coveragePage(main) {
     $('doclist').textContent = t('map.loadFailed');
   }
   let doctors = [], areas = [], requests = [], logged = [], names = new Map(), drawing = null;
+  showZones(map, $('zonelist'));
 
   const drawAll = () => {
     areaLayer.clearLayers(); reqLayer.clearLayers(); sessLayer.clearLayers();

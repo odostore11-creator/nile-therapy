@@ -86,8 +86,13 @@ function dailyKey(s) {
     .replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/[\u0640\u064b-\u065f]/g, '').trim();
 }
 function dailyMatch(term, ...values) {
-  const digits = /^[+\d ()-]+$/.test(term) && term.replace(/\D/g, '');
-  return values.some(v => dailyKey(v).includes(term) || (digits && dailyKey(v).replace(/\D/g, '').includes(digits)));
+  const normal=v=>dailyKey(v).replace(/ة/g,'ه').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+  const hay=values.map(normal).join(' ');
+  const query=normal(term);
+  if(!query)return !term;
+  const digits=query.replace(/ /g,'');
+  if(/^\d+$/.test(digits))return values.some(v=>normal(v).replace(/ /g,'').includes(digits.replace(/^0020(?=1)|^20(?=1)/,'').replace(/^0(?=1)/,'')));
+  return query.split(' ').every(word=>hay.includes(word)) || values.some(v=>normal(v).replace(/ /g,'').includes(digits));
 }
 
 // Only request a short list of matches. Fetch full clinical/fee fields only when opening a record.
@@ -114,7 +119,7 @@ async function dailyRecords(table, text, doctorId) {
 function dailySearch(nav, quick = false) {
   if (!['admin', 'doctor'].includes(state.user?.role)) return;
   const owner = state.user, founder = isFounder(), actions = dailyActions();
-  let timer, sequence = 0, locked = false;
+  let timer, sequence = 0, locked = false, partners;
   modal(`${dailyTitle(quick ? 'day.quick' : 'day.search')}
     ${quick ? '' : `<input type="search" id="daily-query" dir="auto" autocomplete="off" maxlength="80" aria-label="${t('day.search')}" placeholder="${t('day.placeholder')}">`}
     <div class="small muted" role="status"></div><div class="daily-results"></div>`, (m, close) => {
@@ -189,9 +194,10 @@ function dailySearch(nav, quick = false) {
           founder ? staff ||= listDoctors() : [],
           founder ? inbox ||= inboxItems() : [],
           dailyRecords('appointments', raw, own), dailyRecords('sessions', raw, own),
+          founder ? partners ||= allPages(()=>sb.from('profiles').select('id,full_name,username,phone').eq('role','partner').order('id')) : [],
         ]);
         if (!current(n)) return;
-        const [people, docs, requests, visits, sessions] = data.map(r => r.value || []);
+        const [people, docs, requests, visits, sessions, partnersFound] = data.map(r => r.value || []);
         if (!data[0].value) patients = null;
         if (!data[1].value) staff = null;
         if (!data[2].value) inbox = null;
@@ -199,6 +205,9 @@ function dailySearch(nav, quick = false) {
           ['users', p.full_name, () => () => patientProfile(p.id), p.phone]));
         group('nav.doctors', docs.filter(d => dailyMatch(term, d.full_name, d.username, d.phone)).slice(0, 5).map(d =>
           ['steth', whoLabel(d), () => () => { location.hash = '#/doctors/' + d.id; }, d.phone]));
+        if(!data[5].value) partners=null;
+        if(founder) group('nav.partners',partnersFound.filter(p=>dailyMatch(term,p.full_name,p.username,p.phone)).slice(0,5).map(p=>
+          ['users',p.full_name,()=>()=>founderPartnerProfile(p.id),p.phone]));
         group('nav.inbox', requests.filter(({r}) => dailyMatch(term, r.patient_name, r.phone, r.address)).slice(0, 5).map(item =>
           ['pin', item.r.patient_name, () => () => dailyAssign(item, liveRefresh), item.kind === 'ref' ? t('inbox.newReferral') : item.r.address]));
         group('day.planned', visits);

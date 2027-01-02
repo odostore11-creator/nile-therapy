@@ -31,6 +31,9 @@ for (const lang of ['en', 'ar']) {
   context.setLang(lang);
   assert(context.dailyMatch(context.dailyKey('٠١٠٠١'), '010 01'));
   assert(context.dailyMatch(context.dailyKey('احمد'), 'أَحْمَد'));
+  assert(context.dailyMatch('ahmed omar', 'Omar Ahmed'));
+  assert(context.dailyMatch('احمد ساره', 'سَارة أحمد'));
+  assert(context.dailyMatch('+٢٠ ١٠ ١٢٣٤٥٦٧٨', '010-12345678'));
   assert(context.dailyMatch('omar', 'Omar'));
   assert(!context.dailyMatch('مريم', 'أحمد'));
   assert.equal(context.dailyActions()[0][1], context.t('portal.log'));

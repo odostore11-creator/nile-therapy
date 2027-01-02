@@ -336,5 +336,8 @@ const excelExport = (() => {
     download('Nile-Sessions-'+LANG,[{name:t('sessions.title'),sheetXml},
       {name:t('batch.guide'),headers:[t('batch.guide')],formats:[0],widths:[112],rows:help.map(line=>[line])}]);
   }
-  return { template, sessions: rows => download('nile-therapy-sessions-' + today(), [detail(rows, true)]), report };
+  function partner(rows) {
+    download('Nile-partner-sessions-'+today(),[detail(rows,true)]);
+  }
+  return { partner, template, sessions: rows => download('nile-therapy-sessions-' + today(), [detail(rows, true)]), report };
 })();
